@@ -1,0 +1,92 @@
+# Visia
+
+**Visuais psicodélicos que dançam com a música, feitos pra projetar em festas e live sets.**
+*Psychedelic visuals that dance to the music, made for projection at parties and live sets.* — [English below](#english)
+
+<p align="center">
+  <img src="docs/tarot.jpg" width="32%" alt="tarô" />
+  <img src="docs/goa.jpg" width="32%" alt="goa" />
+  <img src="docs/portal.jpg" width="32%" alt="portal" />
+</p>
+
+O Visia escuta o som que está tocando no computador e desenha em tempo real: fractais, simetrias, cores de luz negra e um tarô psicodélico com divindades e criaturas. Ele percebe a batida, o BPM, as viradas e o drop, e muda o visual junto com a música.
+
+## Download
+
+Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/visia/releases/latest)**.
+
+| Sistema | Arquivo |
+|---|---|
+| macOS 13 ou mais novo (Apple Silicon e Intel) | `Visia-mac.zip` |
+| Windows 10/11 (64 bits) | `Visia-Setup-x.y.z.exe` |
+
+### Mac
+
+1. Instale o **[BlackHole 2ch](https://existential.audio/blackhole/)** (grátis). É ele que deixa o Visia "ouvir" o som do Mac. Quem usa Homebrew pode instalar com `brew install blackhole-2ch`.
+2. Descompacte o `Visia-mac.zip` e arraste o **Visia** pra pasta **Aplicativos**.
+3. Na primeira vez, o macOS avisa que o app é de um desenvolvedor não identificado (o Visia é gratuito e não tem assinatura paga da Apple). Para abrir:
+   - tente abrir uma vez, depois vá em **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim**;
+   - ou, no Terminal: `xattr -dr com.apple.quarantine /Applications/Visia.app`
+4. Permita o acesso ao **microfone** quando o Visia pedir. Ele usa isso só pra ler o som do BlackHole, nada é gravado nem enviado.
+
+**O que o Visia muda no som do Mac:** enquanto está aberto, ele cria uma saída chamada **"Visia (som + visual)"**, que toca nas suas caixas e no BlackHole ao mesmo tempo, e usa o BlackHole como entrada. Ao fechar o Visia, tudo volta como estava. Funciona também com o eqMac.
+
+### Windows
+
+1. Rode o `Visia-Setup-x.y.z.exe`.
+2. Se o Windows SmartScreen avisar, clique em **Mais informações → Executar assim mesmo** (o instalador não tem assinatura paga).
+3. Abra o Visia e dê play em qualquer coisa. Ele captura o som do PC direto, sem instalar nada a mais.
+
+## Teclas
+
+| Tecla | O que faz |
+|---|---|
+| `1`–`9`, `0` | escolhe o visual |
+| `9` de novo (no tarô) | vira a carta |
+| `=` / `-` | multiplica a tela (2, 4, 8 … até 4096 telas espelhadas) / divide |
+| `M` | próximo visual |
+| `C` | troca a paleta de cores |
+| `K` | liga/desliga a simetria de caleidoscópio |
+| `P` | **performance mode**: esconde os textos e o cursor, e o Visia troca visuais e cores sozinho no ritmo da música |
+| `G` | glitch |
+| `F` | tela cheia |
+| `Q` | sair |
+
+**Visuais:** orb · ferrofluido · ambience · nebulosa · portal · goa · yantra · kolam · tarô · tecido
+
+### Suas imagens no tarô
+
+No Mac, coloque `.jpg` ou `.png` em `~/Library/Application Support/Visia/images` e elas entram no sorteio das cartas. Imagens com fundo liso recortam melhor.
+
+## Rodar a partir do código
+
+```bash
+# Mac (precisa das Xcode Command Line Tools)
+./mac/build.sh            # gera dist/Visia.app e dist/Visia-mac.zip
+
+# Windows (Node 20+)
+npm install
+npm start                 # abre em modo de desenvolvimento
+npm run dist:win          # gera o instalador em dist/
+```
+
+Os downloads da página de Releases são gerados automaticamente pelo GitHub Actions quando uma tag `v*` é enviada.
+
+## Créditos
+
+Código por Bianca Melo, sob a [licença MIT](LICENSE). Imagens de domínio público e CC0 do Cleveland Museum of Art, da NASA e de Ernst Haeckel. Lista completa em [CREDITS.md](CREDITS.md). Feito com [three.js](https://threejs.org).
+
+---
+
+## English
+
+Visia listens to whatever is playing on your computer and draws in real time: fractals, symmetry, black-light palettes and a psychedelic tarot with deities and creatures. It follows the beat, BPM, breaks and drops.
+
+**Download:** grab the latest build from [Releases](https://github.com/bianca-c-paula/visia/releases/latest).
+
+- **Mac (macOS 13+):** install [BlackHole 2ch](https://existential.audio/blackhole/), unzip `Visia-mac.zip`, move Visia to Applications. The app is not notarized: on first launch go to **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/Visia.app`). Allow microphone access; it only reads BlackHole. While open, Visia creates a "Visia (som + visual)" output (your speakers + BlackHole) and restores your audio settings when it quits.
+- **Windows 10/11:** run `Visia-Setup-x.y.z.exe`. If SmartScreen warns, choose **More info → Run anyway**. System audio is captured directly, no driver needed.
+
+**Keys:** `1`–`0` visuals · `9` again flips the tarot card · `=`/`-` multiply/divide screens · `M` next · `C` colors · `K` symmetry · `P` performance mode (clean output + auto-VJ) · `G` glitch · `F` fullscreen · `Q` quit.
+
+Code: MIT © Bianca Melo. Images: public domain / CC0, see [CREDITS.md](CREDITS.md).

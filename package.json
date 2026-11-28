@@ -1,0 +1,47 @@
+{
+  "name": "visia",
+  "productName": "Visia",
+  "version": "1.0.0",
+  "description": "Visuais psicodélicos que dançam com a música, pra projetar em festas.",
+  "main": "electron/main.js",
+  "author": "Bianca Melo",
+  "license": "MIT",
+  "homepage": "https://github.com/bianca-c-paula/visia",
+  "repository": "github:bianca-c-paula/visia",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "io.github.bianca-c-paula.visia",
+    "productName": "Visia",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**",
+      "web/**",
+      "build/icon.png",
+      "!web/_preview-images/**",
+      "!**/.DS_Store"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Visia",
+      "artifactName": "Visia-Setup-${version}.exe"
+    },
+    "asar": false
+  }
+}

@@ -1,0 +1,57 @@
+name: release
+
+# Gera os downloads do Mac (.zip) e do Windows (instalador .exe)
+# e publica numa Release quando uma tag v* é enviada (ex.: v1.0.0).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Visia.app (universal)
+        run: ./mac/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist/Visia-mac.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - name: Build instalador
+        run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/Visia-Setup-*.exe
+
+  release:
+    needs: [mac, windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/mac/Visia-mac.zip
+            out/windows/Visia-Setup-*.exe
+          body: |
+            **Mac:** baixe `Visia-mac.zip`, descompacte e arraste o Visia pra Aplicativos. Na 1ª vez: botão direito → Abrir. Precisa do BlackHole (veja o README).
+            **Windows:** baixe `Visia-Setup-*.exe` e instale. Se o SmartScreen avisar: "Mais informações" → "Executar assim mesmo".
+
+            Instruções completas: https://github.com/bianca-c-paula/visia#readme
