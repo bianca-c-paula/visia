@@ -51,7 +51,7 @@ jobs:
             out/mac/Visia-mac.zip
             out/windows/Visia-Setup-*.exe
           body: |
-            **Mac:** baixe `Visia-mac.zip`, descompacte e arraste o Visia pra Aplicativos. Na 1ª vez: botão direito → Abrir. Precisa do BlackHole (veja o README).
+            **Mac:** baixe `Visia-mac.zip`, descompacte e arraste o Visia pra Aplicativos. Na 1ª vez: Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim. Precisa do BlackHole (veja o README).
             **Windows:** baixe `Visia-Setup-*.exe` e instale. Se o SmartScreen avisar: "Mais informações" → "Executar assim mesmo".
 
             Instruções completas: https://github.com/bianca-c-paula/visia#readme
