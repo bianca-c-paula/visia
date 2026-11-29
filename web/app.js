@@ -83,7 +83,7 @@ setPalette(0);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -2054,6 +2054,10 @@ function addImage(url) {
       tx.minFilter = THREE.LinearFilter;
       tx.userData.aspect = tx.image.width / tx.image.height;
       tx.userData.name = name;
+      if (name.startsWith("kali-")) {
+        (tarotPools.kalifull ||= []).push(tx);
+        return;
+      }
       // pintura colorida (Kalighat): aparece com as cores originais e tem preferência
       tx.userData.paint = name.startsWith("kg-") || /kalighat/.test(name) ? 1 : 0;
       try {
@@ -3121,6 +3125,157 @@ Object.assign(geoMode.u, { uN: { value: 12 }, uTw: { value: new THREE.Vector2(1,
 const GEO_SETS = [[12, 1, 1, 6, 0.12], [8, 2, 1, 4, 0.2], [16, 1, 3, 8, 0.08], [10, 2, 2, 5, 0.18], [24, 1, 2, 12, 0.06], [6, 3, 1, 3, 0.28], [18, 2, 3, 9, 0.1]];
 const geoSt = { i: 0, tw: new THREE.Vector2(1, 1), rose: 0.12 };
 
+
+// kali: a deusa do tempo como o próprio espaço. Litografias de corpo inteiro
+// (Ravi Varma Press, estúdios de Calcutá, domínio público) viram:
+//  · um mergulho infinito pra dentro do terceiro olho (a imagem dentro da imagem)
+//  · espelhos pros lados, enchendo a tela de Kalis
+//  · o mundo em cacos: trinca a cada kick, explode no drop e se refaz
+const kalMode = makePsy(`
+  uniform sampler2D uImg; uniform float uAsp; uniform float uHas; uniform float uShatter; uniform float uZoom; uniform vec2 uPiv;
+  vec2 kh2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+  // a litografia, com as cores acordadas; pros lados ela se repete espelhada
+  vec3 pic(vec2 p){
+    vec2 t = p / vec2(0.96 * uAsp, 0.96) + 0.5;
+    t.x = abs(mod(t.x + 1.0, 2.0) - 1.0);
+    if (t.y < 0.0 || t.y > 1.0) return vec3(0.0);
+    vec3 c = texture2D(uImg, t).rgb;
+    c = clamp((c - 0.07) / 0.82, 0.0, 1.0);
+    c = c * c * (3.0 - 2.0 * c);
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    return clamp(mix(vec3(l), c, 1.75), 0.0, 1.2) * smoothstep(0.0, 0.02, t.y) * smoothstep(1.0, 0.98, t.y);
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    if (uHas < 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    // --- cacos: células de Voronoi, cada uma escorrega e gira ---
+    vec2 g = uv * 4.5;
+    vec2 gi = floor(g), gf = fract(g);
+    float d1 = 9.0, d2 = 9.0;
+    vec2 site = vec2(0.0), sid = vec2(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 o = vec2(float(x), float(y));
+      vec2 h = kh2(gi + o);
+      vec2 rr = o + h - gf;
+      float d = dot(rr, rr);
+      if (d < d1) { d2 = d1; d1 = d; site = (gi + o + h) / 4.5; sid = gi + o; } else if (d < d2) d2 = d;
+    }
+    float edge = sqrt(d2) - sqrt(d1);
+    vec2 hs = kh2(sid + 7.7);
+    float amt = uShatter;
+    vec2 dir = normalize(site + vec2(0.0001));
+    vec2 p = uv - dir * amt * (0.06 + 0.4 * hs.x);
+    p = site + rot((hs.y - 0.5) * amt * 1.6) * (p - site);
+    // --- mergulho infinito: quatro cópias aninhadas em volta do terceiro olho ---
+    // demora na imagem inteira e depois mergulha de uma vez
+    float f = fract(uZoom);
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    vec3 col = vec3(0.0);
+    for (int k = 0; k < 4; k++) {
+      float s = pow(3.0, f - float(k));
+      vec2 q = (p - uPiv) / s + uPiv;
+      vec3 c = pic(q);
+      float al = k == 0 ? 1.0 : smoothstep(0.47 * s, 0.33 * s, length((p - uPiv) * vec2(1.2, 1.0)));
+      // a mais funda nasce do escuro, a mais de fora some ao passar
+      if (k == 3) al *= f;
+      col = mix(col, c, al);
+      // anel de brasa na borda de cada janela
+      if (k > 0) col += mix(vec3(1.0, 0.15, 0.05), uv3(0.1), 0.4) * exp(-abs(length((p - uPiv) * vec2(1.2, 1.0)) - 0.4 * s) * 60.0 / max(s, 0.2)) * (0.35 + uBeat * 0.6) * (k == 3 ? f : 1.0);
+    }
+    // cores se separam quando o mundo quebra
+    if (amt > 0.02) {
+      float s0 = pow(3.0, f);
+      col.r = mix(col.r, pic((p - uPiv + vec2(amt * 0.03, 0.0)) / s0 + uPiv).r, 0.6);
+      col.b = mix(col.b, pic((p - uPiv - vec2(amt * 0.03, 0.0)) / s0 + uPiv).b, 0.6);
+    }
+    // frestas entre os cacos: pretas, com brasa na borda
+    float gap = smoothstep(0.0, 0.02 + amt * 0.16, edge);
+    col *= mix(1.0, gap, min(1.0, amt * 3.0));
+    col += vec3(1.0, 0.25, 0.05) * (1.0 - gap) * smoothstep(0.0, 0.01, edge) * min(1.0, amt * 3.0) * 0.8;
+    col *= 0.82 + uBeat * 0.22;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(kalMode.u, { uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uShatter: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.24) } });
+const kalSt = { shatter: 0, last: null, picked: -99, dir: 1 };
+function kalPick() {
+  const all = tarotPools.kalifull || [];
+  if (!all.length) return;
+  let tx;
+  do tx = all[(Math.random() * all.length) | 0];
+  while (tx === kalSt.last && all.length > 1);
+  kalSt.last = tx;
+  kalMode.u.uImg.value = tx;
+  kalMode.u.uAsp.value = tx.userData.aspect;
+  kalMode.u.uHas.value = 1;
+  kalSt.picked = mus.beats;
+}
+
+// om: o símbolo ॐ em ouro, soltando ecos e ondas, sobre figuras de Chladni
+// (o desenho que a areia faz numa placa vibrando: o som visto). As figuras mudam
+// de forma com a música.
+const omCanvas = document.createElement("canvas");
+omCanvas.width = omCanvas.height = 1024;
+const omTex = new THREE.CanvasTexture(omCanvas);
+omTex.minFilter = THREE.LinearFilter;
+function drawOm() {
+  const g = omCanvas.getContext("2d");
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, 1024, 1024);
+  // borda borrada: o shader tira contorno, preenchimento e halo do mesmo desenho
+  g.filter = "blur(7px)";
+  g.fillStyle = "#fff";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = '640px "Devanagari Sangam MN", "Kohinoor Devanagari", "Nirmala UI", "Mangal", "Noto Sans Devanagari", serif';
+  g.fillText("ॐ", 512, 540);
+  g.filter = "none";
+  omTex.needsUpdate = true;
+}
+drawOm();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawOm);
+const omMode = makePsy(`
+  uniform sampler2D uOm; uniform vec2 uCh;
+  float oh2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float om(vec2 p){
+    vec2 t = p / 0.86 + 0.5;
+    if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) return 0.0;
+    return texture2D(uOm, t).r;
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    float r = length(uv);
+    // figura de Chladni: linhas onde a placa não vibra, em grão de areia
+    vec2 c = uv * 1.5;
+    float ch = cos(uCh.x * PI * c.x) * cos(uCh.y * PI * c.y) - cos(uCh.y * PI * c.x) * cos(uCh.x * PI * c.y);
+    float sand = smoothstep(0.14, 0.0, abs(ch)) * (0.35 + 0.65 * step(0.45, oh2(floor(uv * 420.0) + floor(uTime * 12.0))));
+    vec3 col = uv3(0.55 + r * 0.25) * sand * (0.2 + uMid * 0.45) * smoothstep(0.22, 0.5, r);
+    // ondas de som saindo do centro
+    col += uv3(0.3) * pow(max(0.0, sin(r * 36.0 - uTravel * 1.4)), 26.0) * exp(-r * 1.6) * (0.1 + uBass * 0.3);
+    // ecos do Om: cópias do contorno que crescem e somem
+    for (int k = 0; k < 4; k++) {
+      float ph = fract(uTravel * 0.045 + float(k) * 0.25);
+      float v = om(uv / (1.0 + ph * 1.7));
+      col += uv3(0.05 + float(k) * 0.2) * smoothstep(0.1, 0.0, abs(v - 0.5)) * (1.0 - ph) * (1.0 - ph) * 0.55;
+    }
+    // o Om: ouro com brilho correndo, contorno claro e halo
+    vec2 op = uv / (1.0 + uBass * 0.05 + uBeat * 0.02);
+    float v = om(op);
+    float fill = smoothstep(0.42, 0.56, v);
+    col = mix(col, vec3(0.0), smoothstep(0.12, 0.4, v));
+    col += uv3(0.1) * v * (0.35 + uBeat * 0.4) * (1.0 - fill);
+    vec3 gold = mix(uv3(0.05), vec3(1.0, 0.85, 0.5), 0.5) * (0.6 + 0.5 * sin(op.y * 9.0 - op.x * 4.0 + uTime * 1.5));
+    col = mix(col, gold, fill);
+    col += vec3(1.0, 0.95, 0.85) * smoothstep(0.07, 0.0, abs(v - 0.5)) * (0.5 + uBeat * 0.5);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.4);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+omMode.u.uOm = { value: omTex };
+omMode.u.uCh = { value: new THREE.Vector2(1, 2) };
+const OM_CH = [[1, 2], [2, 3], [3, 5], [1, 4], [2, 5], [3, 4], [4, 7], [1, 6], [5, 6]];
+const omSt = { i: 0, target: new THREE.Vector2(1, 2) };
+
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -3384,10 +3539,11 @@ const MODES = [
   { name: "cromo", group: croMode.group, after: false, bloomStrength: 0.15, sym: false, calm: false },
   { name: "sigilo", group: sigMode.group, after: false, bloomStrength: 0.14, sym: false, calm: false },
   { name: "mahal", group: mahMode.group, after: false, bloomStrength: 0.22, sym: false, calm: true },
-  { name: "trama", group: geoMode.group, after: false, bloomStrength: 0.4, sym: false, calm: false },
+  { name: "kali", group: kalMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
+  { name: "om", group: omMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido (a pedido); orb, ferrofluido, ambience (refino)
-for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup]) {
+for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group]) {
   g.visible = false;
   g.parent?.remove(g);
 }
@@ -3441,7 +3597,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -3701,7 +3857,7 @@ window.toggleSym = () => {
   symOn = !symOn;
 };
 // debug/teste: dispara eventos musicais na mão (console)
-window.visiaDebug = { mahSt, mahMode, mahPick, totSt, tarotPools, oraMode, oraSt, oraPick, totMode, goaSt, goaMode, tecMode, TU, tarotDeal, mus, onDrop, onBreak, onPhrase, goMode, state: () => ({ mode: MODES[mode].name, pal: PALETTES[palIdx].name, festa, symOn, trans: trans.phase }) };
+window.visiaDebug = { kalSt, kalMode, kalPick, mahSt, mahMode, mahPick, totSt, tarotPools, oraMode, oraSt, oraPick, totMode, goaSt, goaMode, tecMode, TU, tarotDeal, mus, onDrop, onBreak, onPhrase, goMode, state: () => ({ mode: MODES[mode].name, pal: PALETTES[palIdx].name, festa, symOn, trans: trans.phase }) };
 
 // ---------- loop ----------
 let t = 0;
@@ -4049,6 +4205,34 @@ function animate() {
       const yBase = (lm.base[1] - 0.5) * hg - 0.01;
       u.uScanY.value = yTop - O.scan * (yTop - yBase);
     }
+    if (pm === omMode) {
+      // a figura de areia muda a cada 8 batidas, deslizando de uma forma pra outra
+      if (beat && mus.beats % 8 === 0) {
+        omSt.i = (omSt.i + 1 + Math.floor(Math.random() * 3)) % OM_CH.length;
+        omSt.target.set(...OM_CH[omSt.i]);
+      }
+      u.uCh.value.lerp(omSt.target, 0.035);
+    }
+    if (pm === kalMode) {
+      const K = kalSt;
+      if (u.uHas.value < 0.5) kalPick();
+      // trinca a cada kick; explode no drop; outra imagem a cada 32 batidas (na explosão)
+      if (beat) K.shatter = Math.max(K.shatter, 0.1 + bass * 0.16);
+      const drop = mus.state === "drop" && t - mus.dropT < 0.02;
+      if (drop || (beat && mus.beats - K.picked >= 32)) {
+        K.shatter = 1;
+        K.swapAt = t + 0.25;
+      }
+      if (K.swapAt && t >= K.swapAt) {
+        K.swapAt = 0;
+        kalPick();
+      }
+      K.shatter *= K.shatter > 0.3 ? 0.965 : 0.9;
+      u.uShatter.value = K.shatter;
+      // o mergulho anda com a música e inverte no break (o tempo anda pra trás)
+      K.dir += ((mus.state === "break" ? -0.6 : 1) - K.dir) * 0.03;
+      u.uZoom.value += K.dir * 0.016 * (0.07 + bass * 0.28 + mid * 0.08);
+    }
     if (pm === geoMode) {
       const G = geoSt;
       const change = (beat && mus.beats % 16 === 0) || (mus.state === "drop" && t - mus.dropT < 0.02);
@@ -4298,7 +4482,7 @@ function animate() {
       chip("A", "telas auto", autoTiles) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;

@@ -440,7 +440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
 
         let modesItem = NSMenuItem(title: "Visual", action: nil, keyEquivalent: "")
         let modesMenu = NSMenu(title: "Visual")
-        let names = ["nebulosa", "portal", "goa", "yantra", "kolam", "tarô", "tecido", "oráculo", "totem", "lótus", "hórus", "cosmos", "cromo", "sigilo", "mahal", "trama"]
+        let names = ["nebulosa", "portal", "goa", "yantra", "kolam", "tarô", "tecido", "oráculo", "totem", "lótus", "hórus", "cosmos", "cromo", "sigilo", "mahal", "kali", "om"]
         for (idx, name) in names.enumerated() {
             let item = NSMenuItem(title: name, action: #selector(menuMode(_:)), keyEquivalent: "")
             item.tag = idx

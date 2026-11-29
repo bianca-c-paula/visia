@@ -6,7 +6,7 @@ Todas as imagens incluídas são de domínio público ou CC0. / All bundled imag
 
 - **Cleveland Museum of Art** — Open Access, [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
 - **NASA** — [public domain](https://www.nasa.gov/nasa-brand-center/images-and-media/) (NASA does not endorse this project)
-- **Wikimedia Commons** — only files marked Public domain or CC0 (prefix `wm-`)
+- **Wikimedia Commons** — files marked Public domain or CC0 (prefix `wm-`); Kali lithographs (prefix `kali-`) are Public domain except one CC BY 4.0, credited in the table
 - **Ernst Haeckel**, *Kunstformen der Natur* (1904) — public domain, via Wikimedia Commons
 
 | Arquivo / File | Obra / Work | Link |
@@ -107,6 +107,12 @@ Todas as imagens incluídas são de domínio público ou CC0. / All bundled imag
 | `kg-vishnu-2003-132.jpg` | Cleveland Museum of Art, Vishnu and Lakshmi (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.132/2003.132_web.jpg) |
 | `kg-vishnu-2003-134-a.jpg` | Cleveland Museum of Art, Rama and Sita enthroned (recto), from a Kalighat album (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.134.a/2003.134.a_web.jpg) |
 | `kg-vishnu-2003-152.jpg` | Cleveland Museum of Art, Rama and Sita enthroned with Lakshmana and Hanuman attending, from a Kalighat album (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.152/2003.152_web.jpg) |
+| `kali-dakshina-kali-19th-century-jpg.jpg` | Wikimedia Commons, File:Dakshina Kali - 19th-century.jpg, by Unknown authorUnknown author (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Dakshina_Kali_-_19th-century.jpg) |
+| `kali-kali-by-raja-ravi-varma-jpg.jpg` | Wikimedia Commons, File:Kali by Raja Ravi Varma.jpg, by Raja Ravi Varma (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Kali_by_Raja_Ravi_Varma.jpg) |
+| `kali-kali-lithograph-jpg.jpg` | Wikimedia Commons, File:Kali lithograph.jpg, by unknown company in calcutta (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Kali_lithograph.jpg) |
+| `kali-kali-standing-triumphantly-over-shiva-ch.jpg` | Wikimedia Commons, File:Kali; standing triumphantly over Shiva. Chromolitho Wellcome V0045066.jpg, by unknown (CC BY 4.0) | [fonte](https://commons.wikimedia.org/wiki/File:Kali;_standing_triumphantly_over_Shiva._Chromolitho_Wellcome_V0045066.jpg) |
+| `kali-raja-ravi-varma-kali-jpg.jpg` | Wikimedia Commons, File:Raja Ravi Varma - Kali.jpg, by Raja Ravi Varma (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Raja_Ravi_Varma_-_Kali.jpg) |
+| `kali-ravi-verma-press-kali-20th-century-jpg.jpg` | Wikimedia Commons, File:Ravi Verma Press - Kali - 20th-century.jpg, by Ravi Verma Press (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Ravi_Verma_Press_-_Kali_-_20th-century.jpg) |
 
 ## Código de terceiros / Third-party code
 
