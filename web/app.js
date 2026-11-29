@@ -5790,17 +5790,24 @@ function updateMusic(bass, mid, beat, high = 0) {
   mu.uT.value = t;
   // respiro acompanha os médios; giro de cor oscila devagar e dá a volta inteira depois do drop
   const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group, surMode.group].includes(MODES[mode].group);
-  const warpT = (figMode ? 0.12 : 0.3 + mid * 0.5) + warpBoost * 0.9;
-  mu.uWarp.value += (warpT - mu.uWarp.value) * 0.05;
+  // intensidade da música agora, comparada com a média dela mesma (0 = trecho calmo,
+  // 1 = trecho cheio). Sobe e desce devagar, pra tudo que depende dela ser fluido
+  const rel = mus.eL > 0.01 ? mus.eS / mus.eL : 1;
+  mus.inten = (mus.inten ?? 0.5) + (Math.min(1, Math.max(0, (rel - 0.6) / 0.8)) - (mus.inten ?? 0.5)) * 0.012;
+  // no automático a imagem derrete mais quando a música enche, e mais ainda no break
+  const autoWarp = festa && !figMode ? mus.inten * 0.8 + (mus.state === "break" ? 0.55 : 0) : 0;
+  const warpT = (figMode ? 0.12 : 0.3 + mid * 0.5) + warpBoost * 0.9 + autoWarp;
+  mu.uWarp.value += (warpT - mu.uWarp.value) * (festa ? 0.02 : 0.05);
   const sinceDrop = t - mus.dropT;
   mu.uHueRot.value = Math.sin(t * 0.07) * 0.08 + (sinceDrop < 4 ? Math.sin((sinceDrop / 4) * Math.PI) * 0.5 : 0);
   // rastros: zoom com o grave, giro com os médios (inverte a cada frase), cor com os agudos
   const tu = trail.uniforms;
   const noTrail = figMode || MODES[mode].group === totMode.group;
-  const autoTrail = festa && autoCfg.trails && !noTrail ? (mus.state === "drop" ? 1 : mus.state === "break" ? 0.9 : 0.75) : 0;
+  // rastro no automático: curto no trecho calmo, longo no trecho cheio, sonhador no break
+  const autoTrail = festa && autoCfg.trails && !noTrail ? (mus.state === "break" ? 0.92 : 0.4 + mus.inten * 0.6) : 0;
   const melting = festa && trans.phase !== "none";
   const trailT = melting ? 1 : Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
-  tu.uAmt.value += (trailT - tu.uAmt.value) * 0.08;
+  tu.uAmt.value += (trailT - tu.uAmt.value) * (festa ? 0.025 : 0.08);
   const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group, surMode.group].includes(MODES[mode].group);
   // a tela inteira não pulsa mais junto no kick (a pedido): quem pulsa são os objetos
   // de cada visual. Fica só um resto mínimo de zoom
@@ -5809,7 +5816,8 @@ function updateMusic(bass, mid, beat, high = 0) {
   tu.uZoom.value = 1.008 + (bass * 0.03 + mus.pulse * 0.012) * soft;
   tu.uRot.value = trailDir * (0.002 + mid * 0.012);
   tu.uHue.value = 0.012 + high * 0.04;
-  tu.uDecay.value = melting ? 0.972 : TRAIL_LEVELS[trailIdx] >= 1 || autoTrail >= 1 ? 0.955 : 0.92;
+  const decayT = melting ? 0.972 : TRAIL_LEVELS[trailIdx] >= 1 ? 0.955 : festa && autoTrail > 0 ? 0.9 + mus.inten * 0.058 : 0.92;
+  tu.uDecay.value += (decayT - tu.uDecay.value) * 0.05;
   mu.uAngle.value = t * 0.05 + (mus.bpm ? mus.beats * 0.02 : 0);
   mu.uZoom.value = 1 + mus.pulse * 0.022 * soft;
   mu.uChroma.value = (mus.pulse * 0.006 + mus.flash * 0.02) * soft;
@@ -6496,14 +6504,19 @@ function animate() {
       S.kick += (S.kickT - S.kick) * 0.1;
       // o relógio das órbitas anda com a música, pela energia amortecida
       S.vel = (S.vel ?? 0.6) + (0.4 + bass * 0.6 + mid * 0.3 - (S.vel ?? 0.6)) * 0.03;
-      S.clock += 0.016 * S.vel;
+      // as órbitas também andam no andamento da música
+      S.clock += 0.016 * S.vel * ((S.bpmS ?? 120) / 120);
       S.pieces.forEach((pc, g) => {
         const spread = 1 - S.kick * 0.5;
         const G = u.uG.value[g];
         G.x = Math.sin(S.clock * pc.fx + pc.px) * 2.5 * spread;
         G.y = Math.sin(S.clock * pc.fy + pc.py) * 1.25 * spread;
         G.z = Math.sin(S.clock * pc.fz + pc.pz) * 0.7;
-        pc.rot += pc.spin * 0.016 * (0.5 + S.vel * 1.3 + S.kick * 1.5);
+        // o giro segue o andamento: um oitavo de volta por batida (as peças mais lentas,
+        // um dezesseis avos), com um empurrão a mais no kick. Música rápida, giro rápido
+        S.bpmS = (S.bpmS ?? 120) + ((mus.bpm || 120) - (S.bpmS ?? 120)) * 0.02;
+        const perBeat = (Math.PI / 4) * (g % 2 === 0 ? 1 : 0.5);
+        pc.rot += Math.sign(pc.spin) * perBeat * (S.bpmS / 60) * 0.016 * (0.85 + S.kick * 0.9);
         G.w = pc.rot;
         pc.spikes.forEach((sp, i) => {
           const amp = freq[4 + (g * 4 + i) * 6] / 255;
