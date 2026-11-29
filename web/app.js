@@ -5488,7 +5488,14 @@ function setMode(i) {
 }
 setMode(0);
 window.setMode = setMode;
-window.cycleMode = () => setMode(mode + 1);
+window.cycleMode = () => {
+  let k = mode;
+  for (let n = 0; n < MODES.length; n++) {
+    k = (k + 1) % MODES.length;
+    if (!(MODES[k].needs && !(tarotPools[MODES[k].needs] || []).length)) break;
+  }
+  setMode(k);
+};
 window.toggleGlitch = () => {
   glitchWanted = !glitchWanted;
 };
@@ -5529,11 +5536,20 @@ if (IS_TOUCH) {
     bar.appendChild(b);
     return b;
   };
-  btn("‹", () => window.setMode(mode - 1));
+  // anda pro lado pulando visual que precisa de imagem que a pessoa não tem
+  const step = (d) => {
+    let k = mode;
+    for (let n = 0; n < MODES.length; n++) {
+      k = (k + d + MODES.length) % MODES.length;
+      if (!(MODES[k].needs && !(tarotPools[MODES[k].needs] || []).length)) break;
+    }
+    window.setMode(k);
+  };
+  btn("‹", () => step(-1));
   const nameEl = document.createElement("span");
   nameEl.id = "tbname";
   bar.appendChild(nameEl);
-  btn("›", () => window.setMode(mode + 1));
+  btn("›", () => step(1));
   btn("cor", () => window.cyclePalette());
   const autoB = btn("auto", () => window.toggleFesta());
   btn("telas", () => setTiles(tileIdx >= 4 ? 0 : tileIdx + 1));
@@ -5559,7 +5575,7 @@ if (IS_TOUCH) {
   });
   addEventListener("pointerup", (e) => {
     const dx = e.clientX - sx, dy = e.clientY - sy;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && performance.now() - st < 700) window.setMode(mode + (dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && performance.now() - st < 700) step(dx < 0 ? 1 : -1);
     showBar();
     paintBar();
   });
