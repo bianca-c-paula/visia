@@ -105,7 +105,7 @@ setPalette(0, true);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "O"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "O", "L"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -2124,6 +2124,12 @@ function addImage(url) {
       tx.userData.name = name;
       if (name.startsWith("kali-")) {
         (tarotPools.kalifull ||= []).push(tx);
+        return;
+      }
+      if (name.startsWith("fera-")) {
+        tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
+        tx.userData.own = /Application%20Support|Application Support|AppData|userData/.test(url) ? 1 : 0;
+        (tarotPools.fera ||= []).push(tx);
         return;
       }
       if (name.startsWith("fogo-")) {
@@ -4754,6 +4760,112 @@ function figPick(M, St, pool) {
   St.last = tx;
   St.picked = mus.beats;
 }
+
+// fera: máscara e textura. Um felino em foto, nítido; dentro de manchas que vagam e
+// crescem com a música, a imagem rasga em linhas, escorre e vira furta-cor de
+// holograma. Embaixo, o reflexo em água ondulada guarda mais cor ainda.
+const ferMode = makePsy(`
+  uniform sampler2D uA; uniform sampler2D uB; uniform float uAspA; uniform float uAspB; uniform float uMix; uniform float uHas; uniform float uEn;
+  float fh(float x){ return fract(sin(x * 127.1) * 43758.5453); }
+  float fh2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float fn(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(fh2(i), fh2(i + vec2(1, 0)), f.x), mix(fh2(i + vec2(0, 1)), fh2(i + vec2(1, 1)), f.x), f.y);
+  }
+  vec2 cover(vec2 p, float asp){
+    float sa = uRes.x / uRes.y;
+    if (asp < sa) { float hgt = sa / asp; return vec2(p.x / sa + 0.5, p.y / hgt + 0.5 + (0.5 - 0.5 / hgt) * sin(uTime * 0.03) * 0.8); }
+    return vec2(p.x / asp + 0.5 + (0.5 - 0.5 * sa / asp) * sin(uTime * 0.025) * 0.8, p.y + 0.5);
+  }
+  // arco-íris de filme fino (óleo na água, holograma)
+  vec3 thin(float ph){ return 0.5 + 0.5 * cos(6.2831 * (ph + vec3(0.0, 0.33, 0.67))); }
+  // onde a imagem derrete: manchas que vagam devagar e crescem com a música
+  float melt(vec2 uv){
+    float n = fn(uv * 1.5 + vec2(uTime * 0.035, -uTime * 0.02)) * 0.6 + fn(uv * 3.7 - uTime * 0.03) * 0.4;
+    return smoothstep(0.5 - uEn * 0.18, 0.72 - uEn * 0.12, n);
+  }
+  // a foto com a textura aplicada só dentro da máscara
+  vec3 look(sampler2D img, float asp, vec2 p, float M, out float disp){
+    vec2 t = cover(p, asp);
+    // rasgo horizontal: cada linha fina escorrega pro lado
+    float row = floor(t.y * 220.0);
+    float hr = fh(row + floor(uTime * 0.7) * 3.0);
+    float dx = (hr - 0.5) * 0.16 * M * step(0.35, hr);
+    // escorrido vertical: colunas que puxam a cor pra baixo
+    float cx = floor(t.x * 260.0);
+    float hc = fh(cx + 7.0);
+    float head = 1.1 - fract(hc * 5.0 + uTravel * 0.004 * (0.4 + hc)) * 1.4;
+    float len = (0.1 + 0.3 * hc) * (0.5 + uEn);
+    float k = (head - t.y) / len;
+    float drip = (k > 0.0 && k < 1.0 && hc > 0.55) ? (1.0 - k) * M : 0.0;
+    vec2 ts = vec2(t.x + dx, mix(t.y, head, drip));
+    disp = dx * 6.0 + drip;
+    return texture2D(img, clamp(ts, 0.0, 1.0)).rgb;
+  }
+  vec3 scene(vec2 p, vec2 uvm){
+    float M = melt(uvm);
+    float d1, d2;
+    vec3 a = look(uA, uAspA, p, M, d1);
+    if (uMix < 0.999) {
+      vec3 b = look(uB, uAspB, p, M, d2);
+      float gm = fn(uvm * 2.5 + 3.0) * 0.55 + fn(uvm * 7.0 - 1.0) * 0.3 + fn(uvm * 19.0) * 0.15;
+      a = mix(b, a, smoothstep(-0.12, 0.12, uMix * 1.3 - 0.15 - gm));
+    }
+    float lum = dot(a, vec3(0.299, 0.587, 0.114));
+    // furta-cor: aparece onde derrete, seguindo o desenho do pelo e o quanto escorreu
+    vec3 ir = thin(lum * 1.6 + d1 * 1.3 + fn(uvm * 6.0 + uTime * 0.05) * 0.8 + uTime * 0.03);
+    ir = mix(ir, uv3(lum + d1), 0.3);
+    return mix(a, a * 0.35 + ir * (0.2 + lum * 1.25), M * (0.55 + 0.35 * smoothstep(0.0, 0.3, abs(d1))));
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    if (uHas < 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    vec2 p = uv / (1.05 + 0.03 * sin(uTime * 0.05));
+    // linha d'água: embaixo dela, o reflexo ondulado da própria cena
+    float wl = -0.24;
+    vec3 col;
+    if (uv.y > wl) {
+      col = scene(p, uv);
+    } else {
+      float dep = wl - uv.y;
+      vec2 rp = vec2(p.x, 2.0 * wl / (1.05 + 0.03 * sin(uTime * 0.05)) - p.y);
+      // ondas: mais largas quanto mais perto de nós
+      rp.x += (0.004 + dep * 0.06) * sin(dep * (90.0 - dep * 80.0) - uTime * 2.2) * (0.6 + uEn);
+      rp.y += dep * 0.25 + 0.01 * sin(uv.x * 30.0 + uTime * 1.3);
+      vec2 ruv = vec2(uv.x, 2.0 * wl - uv.y);
+      col = scene(rp, ruv);
+      float lum = dot(col, vec3(0.299, 0.587, 0.114));
+      // a água guarda o furta-cor mais que a imagem
+      vec3 ir = thin(lum * 2.0 + dep * 3.0 + sin(dep * 60.0 - uTime * 2.0) * 0.15 + uTime * 0.04);
+      col = mix(col * 0.55, ir * (0.15 + lum * 1.2), 0.35 + 0.3 * uEn) * (1.0 - dep * 0.6);
+      col += vec3(0.8, 0.9, 1.0) * exp(-dep * 90.0) * 0.12;
+    }
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.35) * 1.25;
+    col = clamp(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.15), 0.0, 1.0);
+    col *= 1.0 - 0.3 * dot(uv, uv);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(ferMode.u, { uA: { value: null }, uB: { value: null }, uAspA: { value: 1.4 }, uAspB: { value: 1.4 }, uMix: { value: 1 }, uHas: { value: 0 }, uEn: { value: 0 } });
+const ferSt = { picked: -99, last: null };
+function ferPick() {
+  const every = tarotPools.fera || [];
+  const own = every.filter((tx) => tx.userData.own);
+  const all = own.length ? own : every;
+  if (!all.length) return;
+  let tx;
+  do tx = all[(Math.random() * all.length) | 0];
+  while (tx === ferSt.last && all.length > 1);
+  const u = ferMode.u;
+  u.uB.value = u.uA.value || tx;
+  u.uAspB.value = u.uA.value ? u.uAspA.value : tx.userData.aspect;
+  u.uA.value = tx;
+  u.uAspA.value = tx.userData.aspect;
+  u.uMix.value = ferSt.last ? 0 : 1;
+  u.uHas.value = 1;
+  ferSt.last = tx;
+  ferSt.picked = mus.beats;
+}
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -5197,6 +5309,7 @@ const MODES = [
   { name: "devi", group: devMode.group, after: false, bloomStrength: 0.25, sym: false, calm: false },
   { name: "tribal", group: triMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
   { name: "irezumi", group: ireMode.group, after: false, bloomStrength: 0.1, sym: false, calm: true },
+  { name: "fera", group: ferMode.group, after: false, bloomStrength: 0.14, sym: false, calm: true },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group, catMode.group]) {
@@ -5253,7 +5366,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "o"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "o", "l"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -5450,7 +5563,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   mu.uTilePop.value *= 0.9;
   mu.uT.value = t;
   // respiro acompanha os médios; giro de cor oscila devagar e dá a volta inteira depois do drop
-  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group].includes(MODES[mode].group);
+  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group].includes(MODES[mode].group);
   const warpT = (figMode ? 0.12 : 0.3 + mid * 0.5) + warpBoost * 0.9;
   mu.uWarp.value += (warpT - mu.uWarp.value) * 0.05;
   const sinceDrop = t - mus.dropT;
@@ -5462,7 +5575,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   const melting = festa && trans.phase !== "none";
   const trailT = melting ? 1 : Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
   tu.uAmt.value += (trailT - tu.uAmt.value) * 0.08;
-  const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group].includes(MODES[mode].group);
+  const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group].includes(MODES[mode].group);
   // a tela inteira não pulsa mais junto no kick (a pedido): quem pulsa são os objetos
   // de cada visual. Fica só um resto mínimo de zoom
   const soft = 0.12;
@@ -5968,6 +6081,12 @@ function animate() {
         u.uFigIn.value = Math.min(1, u.uFigIn.value + 0.03);
       }
     }
+    if (pm === ferMode) {
+      if (u.uHas.value < 0.5) ferPick();
+      if (u.uMix.value >= 1 && beat && mus.beats - ferSt.picked >= 64) ferPick();
+      u.uMix.value = Math.min(1, u.uMix.value + 0.0016);
+      u.uEn.value += (bass * 0.6 + mid * 0.4 - u.uEn.value) * 0.03;
+    }
     if (pm === ireMode) {
       const koi = tarotPools.koi || [];
       if (u.uHasK.value < 0.5 && koi.length) {
@@ -6319,7 +6438,7 @@ function animate() {
       chip("E", "espelhar telas", tileMirror) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I O")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I O L")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;

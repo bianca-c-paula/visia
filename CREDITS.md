@@ -12,6 +12,7 @@ As imagens incluídas são de domínio público ou CC0, exceto as marcadas CC BY
 - **Wikimedia Commons, gótico / gothic** (prefix `gotico-`) — Public domain or CC0
 - **Wikimedia Commons, máscaras / masks** (prefix `tribal-`) — Public domain or CC0
 - **Wikimedia Commons, ukiyo-e e máscaras Nô / ukiyo-e and Noh masks** (prefix `irezumi-`) — Public domain or CC0
+- **Wikimedia Commons, felinos / big cats** (prefix `fera-`) — Public domain or CC0
 - **Ernst Haeckel**, *Kunstformen der Natur* (1904) — public domain, via Wikimedia Commons
 
 | Arquivo / File | Obra / Work | Link |
@@ -171,6 +172,14 @@ As imagens incluídas são de domínio público ou CC0, exceto as marcadas CC BY
 | `irezumi-k34-ndl-dc-1312886-tsukioka-yoshitoshi-11-cr.jpg` | Wikimedia Commons, File:NDL-DC 1312886-Tsukioka Yoshitoshi-美人七陽華 従四位四辻清子-明治11-crd.jpg, by Yoshitoshi (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:NDL-DC_1312886-Tsukioka_Yoshitoshi-%E7%BE%8E%E4%BA%BA%E4%B8%83%E9%99%BD%E8%8F%AF_%E5%BE%93%E5%9B%9B%E4%BD%8D%E5%9B%9B%E8%BE%BB%E6%B8%85%E5%AD%90-%E6%98%8E%E6%B2%BB11-crd.jpg) |
 | `irezumi-k35-ndl-dc-1312884-tsukioka-yoshitoshi-11-cr.jpg` | Wikimedia Commons, File:NDL-DC 1312884-Tsukioka Yoshitoshi-美人七陽華 正五位西洞院成子-明治11-crd.jpg, by Yoshitoshi (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:NDL-DC_1312884-Tsukioka_Yoshitoshi-%E7%BE%8E%E4%BA%BA%E4%B8%83%E9%99%BD%E8%8F%AF_%E6%AD%A3%E4%BA%94%E4%BD%8D%E8%A5%BF%E6%B4%9E%E9%99%A2%E6%88%90%E5%AD%90-%E6%98%8E%E6%B2%BB11-crd.jpg) |
 | `irezumi-k16-kitagawa-utamaro-two-beauties-with-bambo.jpg` | Wikimedia Commons, File:Kitagawa Utamaro - Two Beauties with Bamboo - Google Art Project.jpg, by Kitagawa Utamaro (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Kitagawa_Utamaro_-_Two_Beauties_with_Bamboo_-_Google_Art_Project.jpg) |
+| `fera-34-white-tiger-yawning-1-2-01-jpg.jpg` | Wikimedia Commons, File:White Tiger Yawning 1 (2) 01.jpg, by Nikhilmore nimo (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:White_Tiger_Yawning_1_(2)_01.jpg) |
+| `fera-35-white-tiger-yawning-1-2-02-jpg.jpg` | Wikimedia Commons, File:White Tiger Yawning 1 (2) 02.jpg, by Nikhilmore nimo (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:White_Tiger_Yawning_1_(2)_02.jpg) |
+| `fera-37-white-tiger-in-zoo-jpg.jpg` | Wikimedia Commons, File:White tiger in zoo.jpg, by Гурьева Светлана (zooclub.ru) (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:White_tiger_in_zoo.jpg) |
+| `fera-08-zoo-olomouc09-panthera-pardus-orientalis.jpg` | Wikimedia Commons, File:ZOO Olomouc09 Panthera pardus orientalis.JPG, by Tedmek (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:ZOO_Olomouc09_Panthera_pardus_orientalis.JPG) |
+| `fera-06-uncia-uncia-lying-jpg.jpg` | Wikimedia Commons, File:Uncia uncia (lying).jpg, by Uusijani (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:Uncia_uncia_(lying).jpg) |
+| `fera-27-sumatran-tiger-usfws-jpg.jpg` | Wikimedia Commons, File:Sumatran Tiger USFWS.jpg, by Joe Milmoe/USFWS (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Sumatran_Tiger_USFWS.jpg) |
+| `fera-28-male-jaguar-photo-courtesy-of-ua-usfws-1.jpg` | Wikimedia Commons, File:Male Jaguar–Photo Courtesy of UA-USFWS (11297458736).jpg, by USFWS Southwest (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Male_Jaguar%E2%80%93Photo_Courtesy_of_UA-USFWS_(11297458736).jpg) |
+| `fera-18-cicindelidae-u-face-maryland-anne-arunde.jpg` | Wikimedia Commons, File:Cicindelidae, U, face, Maryland, Anne Arundel County 2013-03-01-14.18 (42958833115).jpg, by USGS Bee Inventory and Monitoring Lab from Beltsville, Maryland, USA (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Cicindelidae,_U,_face,_Maryland,_Anne_Arundel_County_2013-03-01-14.18_(42958833115).jpg) |
 | `assets/horus.png` | Wikimedia Commons, File:HorusEye.png, by Jeff Dahl (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:HorusEye.png) |
 
 ## Código de terceiros / Third-party code
