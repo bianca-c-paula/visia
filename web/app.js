@@ -83,7 +83,7 @@ setPalette(0);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -949,7 +949,7 @@ const portalUniforms = {
             // as duas folhas da gyroid ganham cores opostas da paleta
             vec3 c = pal(k + (side > 0.0 ? 0.0 : 0.5));
             float stripe = 0.6 + 0.4 * sin(p.z * 3.0 - uTime * 4.0 + atan(p.y - path(p.z).y, p.x - path(p.z).x) * 3.0);
-            glow += c * (0.0012 + amp * amp * 0.006) * stripe / (1.0 + abs(d) * 40.0);
+            glow += c * (0.0005 + amp * amp * 0.003) * stripe / (1.0 + abs(d) * 40.0);
             if (d < 0.002) { hit = 1.0; break; }
             t += d * 0.8;
             if (t > 28.0) break;
@@ -977,11 +977,14 @@ const portalUniforms = {
             float k = p.z * 0.06 - uTime * 0.12 + (sd > 0.0 ? 0.0 : 0.5);
             float amp = texture2D(uFFT, vec2(0.01 + fract(k) * 0.5, 0.5)).r;
             vec3 base = pal(k + fres * 0.25);
-            // metal escuro: quase preto, com faixas de reflexo frio e brilho nas quinas
-            float band = pow(max(0.0, sin(n.y * 5.0 + n.x * 3.0 + p.z * 0.8)), 10.0);
-            vec3 surf = vec3(0.012) + vec3(0.5, 0.55, 0.62) * band * 0.22 + base * diff * diff * 0.05;
-            surf += pal(k + 0.33) * gridL * (0.25 + amp * 1.5 + uBeat * 0.5);
-            surf += pal(k + 0.6) * fres * 0.1 + vec3(1.0) * spec * 0.5;
+            // só linhas sobre preto: anéis, linhas ao longo do túnel, curvas de nível
+            // da própria superfície e o contorno das dobras
+            float lv = gyr(q * 2.2 + 0.7) * 2.5;
+            float topo = smoothstep(0.44, 0.49, abs(fract(lv) - 0.5));
+            float rim = 0.0;
+            vec3 surf = pal(k + 0.33) * gridL * (0.35 + amp * 1.6 + uBeat * 0.6);
+            surf += pal(k + 0.1) * topo * (0.3 + amp * 0.9);
+            surf += pal(k + 0.6) * rim * 0.5;
             col += surf * exp(-t * 0.1) * 1.25;
           }
           // fim do túnel: núcleo que troca de cor e acende na batida
@@ -1852,7 +1855,7 @@ function cutout(img, deep) {
   // Continua pra dentro enquanto o anel em volta for de uma cor só (moldura, papel),
   // e para quando o anel já for o desenho.
   if (deep) {
-    for (let pass = 0; pass < 4; pass++) {
+    for (let pass = 0; pass < 9; pass++) {
       const ring = [];
       for (let i = 0; i < n; i++) {
         if (bg[i]) continue;
@@ -1888,7 +1891,7 @@ function cutout(img, deep) {
       }
       let fg = 0;
       for (let i = 0; i < n; i++) if (!bg[i]) fg++;
-      if (fg < n * 0.08) {
+      if (fg < n * 0.025) {
         bg.set(backup);
         break;
       }
@@ -1927,7 +1930,7 @@ function cutout(img, deep) {
   }
   // figura quase inteira virou fundo (ou quase nada): recorte não confiável
   const frac = fgCount / n;
-  if (frac < 0.06 || frac > 0.93) throw new Error(`recorte ${Math.round(frac * 100)}%`);
+  if (frac < (deep ? 0.02 : 0.06) || frac > 0.93) throw new Error(`recorte ${Math.round(frac * 100)}%`);
   let acc = 0;
   let lo = 0;
   let hi = 255;
@@ -1942,7 +1945,7 @@ function cutout(img, deep) {
   tex.minFilter = THREE.LinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
-  return { tex, lo: lo / 255, hi: Math.max(lo + 30, hi) / 255, lm };
+  return { tex, lo: lo / 255, hi: Math.max(lo + 30, hi) / 255, lm, frac };
 }
 // Marcos da figura a partir da silhueta (uv: u da esquerda, v de baixo pra cima):
 // eixo do corpo, 7 chakras na altura certa, cabeça e extremidades (mãos, braços, armas).
@@ -2066,7 +2069,7 @@ function addImage(url) {
       if (tag !== "nebula" && tag !== "planet") {
         try {
           const co = cutout(tx.image, tx.userData.paint);
-          Object.assign(co.tex.userData, tx.userData, { cut: 1, lo: co.lo, hi: co.hi, lm: co.lm });
+          Object.assign(co.tex.userData, tx.userData, { cut: 1, lo: co.lo, hi: co.hi, lm: co.lm, frac: co.frac });
           tx.dispose();
           tx = co.tex;
         } catch (e) {
@@ -3003,7 +3006,13 @@ const mahMode = makePsy(`
     float fl2 = clamp((dot(ftx.rgb, vec3(0.299, 0.587, 0.114)) - uFigLo) / max(0.05, uFigHi - uFigLo), 0.0, 1.0);
     float figA = ftx.a * uFigIn;
     vec3 figC = mix(uv3(0.02) * 0.12, mix(uv3(0.1), vec3(1.0, 0.92, 0.75), 0.55), smoothstep(0.05, 0.9, fl2)) * (0.85 + uBeat * 0.35);
-    if (uFigPaint > 0.5) figC = ftx.rgb * ftx.rgb * (0.95 + uBeat * 0.2);
+    if (uFigPaint > 0.5) {
+      // pintura antiga desbotada → cor viva: níveis, contraste e saturação lá em cima
+      vec3 pc = clamp((ftx.rgb - 0.14) / 0.74, 0.0, 1.0);
+      pc = pc * pc * (3.0 - 2.0 * pc);
+      float pl = dot(pc, vec3(0.299, 0.587, 0.114));
+      figC = clamp(mix(vec3(pl), pc, 2.3), 0.0, 1.3) * (0.9 + uBeat * 0.25);
+    }
     float drawn = 0.0;
     for (int k = 0; k < 9; k++) {
       float z = (float(k) + 1.0 - fr) * 0.5;
@@ -3055,7 +3064,8 @@ Object.assign(mahMode.u, { uFig: { value: null }, uFigAspect: { value: 0.7 }, uH
 const mahSt = { picked: -99, last: null, next: null };
 function mahPick() {
   // só figuras com recorte limpo
-  const all = ORA_FIGS.flatMap((k) => tarotPools[k] || []).filter((tx) => tx.userData.cut);
+  // só figuras recortadas de verdade: pintura que ficou com o papel inteiro não entra
+  const all = ORA_FIGS.flatMap((k) => tarotPools[k] || []).filter((tx) => tx.userData.cut && (!tx.userData.paint || tx.userData.frac < 0.75));
   if (!all.length) return;
   let tx;
   do tx = preferPaint(all);
@@ -3360,7 +3370,7 @@ function oraPick() {
 // ---------- modos ----------
 const MODES = [
   { name: "nebulosa", group: nebGroup, after: false, bloomStrength: 0.7, sym: true, calm: true },
-  { name: "portal", group: geoMode.group, after: false, bloomStrength: 0.4, sym: false, calm: false },
+  { name: "portal", group: portalGroup, after: false, bloomStrength: 0.4, sym: true, calm: false },
   { name: "goa", group: goaMode.group, after: false, bloomStrength: 0.4, sym: true, calm: false },
   { name: "yantra", group: yantraMode.group, after: false, bloomStrength: 0.5, sym: false, calm: true },
   { name: "kolam", group: kolamMode.group, after: false, bloomStrength: 0.5, sym: false, calm: false },
@@ -3374,9 +3384,10 @@ const MODES = [
   { name: "cromo", group: croMode.group, after: false, bloomStrength: 0.15, sym: false, calm: false },
   { name: "sigilo", group: sigMode.group, after: false, bloomStrength: 0.14, sym: false, calm: false },
   { name: "mahal", group: mahMode.group, after: false, bloomStrength: 0.22, sym: false, calm: true },
+  { name: "trama", group: geoMode.group, after: false, bloomStrength: 0.4, sym: false, calm: false },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido (a pedido); orb, ferrofluido, ambience (refino)
-for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, portalGroup]) {
+for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup]) {
   g.visible = false;
   g.parent?.remove(g);
 }
@@ -3430,7 +3441,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -4287,7 +4298,7 @@ function animate() {
       chip("A", "telas auto", autoTiles) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;
