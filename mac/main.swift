@@ -535,6 +535,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
             self?.updateItem.title = "Reiniciar e atualizar pra \(v)"
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.updater.check() }
+        // app aberto por horas (festa, instalação): confere de novo a cada 30 minutos
+        Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { [weak self] _ in self?.updater.check() }
     }
 
     @objc func menuUpdate() {

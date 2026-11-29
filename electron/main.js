@@ -95,7 +95,7 @@ function setupUpdates() {
   });
   const check = () => autoUpdater.checkForUpdates().catch((e) => log(`update erro: ${e.message}`));
   setTimeout(check, 8000);
-  setInterval(check, 6 * 60 * 60 * 1000);
+  setInterval(check, 30 * 60 * 1000);
 }
 
 app.on("window-all-closed", () => app.quit());
