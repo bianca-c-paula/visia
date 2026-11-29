@@ -3838,7 +3838,7 @@ const budMode = makePsy(`
     // só o que é dourado na foto fica; céu, parede e vitrine afundam
     float warm = smoothstep(0.08, 0.4, c.r - c.b) * smoothstep(0.0, 0.15, c.g - c.b);
     float lc = l * l * (3.0 - 2.0 * l);
-    vec3 gold = vec3(1.0, 0.62, 0.14) * pow(lc, 1.1) * 1.25 + vec3(1.0, 0.9, 0.6) * pow(lc, 4.0) * 0.6;
+    vec3 gold = vec3(1.0, 0.64, 0.15) * pow(lc, 0.8) * 1.5 + vec3(1.0, 0.9, 0.6) * pow(lc, 3.5) * 0.7;
     c = mix(c * vec3(0.22, 0.16, 0.14) * lc, gold, warm) * e.x * e.y;
     // brilho que corre pelo metal
     c += vec3(1.0, 0.85, 0.5) * warm * pow(l, 3.0) * pow(max(0.0, sin(p.y * 7.0 - p.x * 3.0 + uTime * 0.9)), 6.0) * 0.5;
@@ -3852,7 +3852,7 @@ const budMode = makePsy(`
     vec3 col = vec3(0.0);
     for (int k = 0; k < 4; k++) {
       float s = pow(3.0, f - float(k));
-      vec3 c = pic(uv / s + uPiv);
+      vec3 c = pic(uv / (s * 1.25) + uPiv);
       // cada estátua nova entra pelo próprio ouro: aparece primeiro onde brilha
       float al = k == 0 ? 1.0 : smoothstep(2.2 * s, 1.1 * s, r) * smoothstep(0.02, 0.3, max(c.r, c.g) + s - 0.35);
       // a mais funda nasce do brilho

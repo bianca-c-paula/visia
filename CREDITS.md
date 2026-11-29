@@ -2,11 +2,13 @@
 
 ## Imagens / Images
 
-Todas as imagens incluídas são de domínio público ou CC0. / All bundled images are public domain or CC0.
+As imagens incluídas são de domínio público ou CC0, exceto as marcadas CC BY na tabela, usadas com crédito ao autor (recortadas e recoloridas ao vivo pelo app). / Bundled images are public domain or CC0, except those marked CC BY in the table, used with credit to the author (cropped and recoloured live by the app).
 
 - **Cleveland Museum of Art** — Open Access, [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
 - **NASA** — [public domain](https://www.nasa.gov/nasa-brand-center/images-and-media/) (NASA does not endorse this project)
 - **Wikimedia Commons** — files marked Public domain or CC0 (prefix `wm-`); Kali lithographs (prefix `kali-`) are Public domain except one CC BY 4.0, credited in the table
+- **Wikimedia Commons, floresta / forest** (prefix `mata-`) — Public domain or CC0
+- **Wikimedia Commons, budas dourados / golden Buddhas** (prefix `buda-`) — Public domain, CC0 or CC BY (2.0, 3.0, 4.0), each credited in the table
 - **Ernst Haeckel**, *Kunstformen der Natur* (1904) — public domain, via Wikimedia Commons
 
 | Arquivo / File | Obra / Work | Link |
@@ -127,6 +129,14 @@ Todas as imagens incluídas são de domínio público ou CC0. / All bundled imag
 | `buda-golden-buddha-statue-main-shrine-hall-th.jpg` | Wikimedia Commons, File:Golden Buddha Statue, Main Shrine Hall, Thai Buddha Vihara, Sarnath.jpg, by K.Venkataramana (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:Golden_Buddha_Statue,_Main_Shrine_Hall,_Thai_Buddha_Vihara,_Sarnath.jpg) |
 | `buda-giant-buddha-statue-above-the-entrance-o.jpg` | Wikimedia Commons, File:Giant Buddha statue above the entrance of Golden Temple.jpg, by Dudva (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:Giant_Buddha_statue_above_the_entrance_of_Golden_Temple.jpg) |
 | `buda-gilded-head-of-a-buddha-vanderbilt-fine-.jpg` | Wikimedia Commons, File:Gilded head of a Buddha - Vanderbilt Fine Arts Gallery - 2001.165.TIF, by Vanderbilt University (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Gilded_head_of_a_Buddha_-_Vanderbilt_Fine_Arts_Gallery_-_2001.165.TIF) |
+| `buda-008-main-buddha-statue-close-up-92029813.jpg` | Wikimedia Commons, File:008 Main Buddha Statue Close Up (9202981357).jpg, by Photo Dharma from Sadao, Thailand (CC BY 2.0) | [fonte](https://commons.wikimedia.org/wiki/File:008_Main_Buddha_Statue_Close_Up_(9202981357).jpg) |
+| `buda-golden-buddha-at-wat-traimit-6491905489-.jpg` | Wikimedia Commons, File:Golden Buddha at Wat Traimit (6491905489).jpg, by McKay Savage from London, UK (CC BY 2.0) | [fonte](https://commons.wikimedia.org/wiki/File:Golden_Buddha_at_Wat_Traimit_(6491905489).jpg) |
+| `buda-mahamuni-buddha-temple-3-jpg.jpg` | Wikimedia Commons, File:Mahamuni Buddha Temple 3.jpg, by Philip Nalangan (CC BY 4.0) | [fonte](https://commons.wikimedia.org/wiki/File:Mahamuni_Buddha_Temple_3.jpg) |
+| `buda-phra-buddha-maha-suvarna-patimakorn-wat-.jpg` | Wikimedia Commons, File:Phra Buddha Maha Suvarna Patimakorn, Wat Trai Mit, Bangkok.jpg, by user:Ddalbiez (CC BY 3.0) | [fonte](https://commons.wikimedia.org/wiki/File:Phra_Buddha_Maha_Suvarna_Patimakorn,_Wat_Trai_Mit,_Bangkok.jpg) |
+| `buda-phra-phuttha-chinnarat-i-jpg.jpg` | Wikimedia Commons, File:Phra Phuttha Chinnarat (I).jpg, by Supanut Arunoprayote (CC BY 4.0) | [fonte](https://commons.wikimedia.org/wiki/File:Phra_Phuttha_Chinnarat_(I).jpg) |
+| `buda-reclining-buddha-statue-of-wat-pho-1-jpg.jpg` | Wikimedia Commons, File:Reclining Buddha statue of Wat Pho (1).jpg, by Radosław Botev (CC BY 3.0 pl) | [fonte](https://commons.wikimedia.org/wiki/File:Reclining_Buddha_statue_of_Wat_Pho_(1).jpg) |
+| `buda-reclining-buddha-statue-of-wat-pho-2-jpg.jpg` | Wikimedia Commons, File:Reclining Buddha statue of Wat Pho (2).jpg, by Radosław Botev (CC BY 3.0 pl) | [fonte](https://commons.wikimedia.org/wiki/File:Reclining_Buddha_statue_of_Wat_Pho_(2).jpg) |
+| `buda-the-golden-buddha-8281483927-jpg.jpg` | Wikimedia Commons, File:The Golden Buddha (8281483927).jpg, by Ian Gratton from Sutton-n-Craven, North Yorkshire, England (CC BY 2.0) | [fonte](https://commons.wikimedia.org/wiki/File:The_Golden_Buddha_(8281483927).jpg) |
 | `assets/horus.png` | Wikimedia Commons, File:HorusEye.png, by Jeff Dahl (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:HorusEye.png) |
 
 ## Código de terceiros / Third-party code
