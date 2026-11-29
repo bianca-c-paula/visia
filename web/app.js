@@ -967,8 +967,10 @@ const portalUniforms = {
             // cristal: normal facetada + grade de neon (anéis e linhas ao longo do túnel)
             vec2 wq = q.xy - path(p.z);
             float ang = atan(wq.y, wq.x);
-            float ringL = smoothstep(0.465, 0.495, abs(fract(p.z * 1.2) - 0.5));
-            float longL = smoothstep(0.47, 0.495, abs(fract(ang * 8.0 / PI) - 0.5));
+            // muito mais linhas: anéis e longitudinais densos, mais uma malha fina por cima
+            float ringL = smoothstep(0.44, 0.49, abs(fract(p.z * 3.2) - 0.5));
+            float longL = smoothstep(0.44, 0.49, abs(fract(ang * 22.0 / PI) - 0.5));
+            float fineL = max(smoothstep(0.42, 0.49, abs(fract(p.z * 12.8) - 0.5)), smoothstep(0.42, 0.49, abs(fract(ang * 88.0 / PI) - 0.5))) * 0.35;
             float gridL = max(ringL, longL);
             n = normalize(floor(n * 3.5) + 0.5);
             float diff = max(0.0, dot(n, -rd));
@@ -979,11 +981,14 @@ const portalUniforms = {
             vec3 base = pal(k + fres * 0.25);
             // só linhas sobre preto: anéis, linhas ao longo do túnel, curvas de nível
             // da própria superfície e o contorno das dobras
-            float lv = gyr(q * 2.2 + 0.7) * 2.5;
-            float topo = smoothstep(0.44, 0.49, abs(fract(lv) - 0.5));
+            float lv = gyr(q * 2.2 + 0.7) * 7.0;
+            float topo = smoothstep(0.4, 0.49, abs(fract(lv) - 0.5));
+            float topo2 = smoothstep(0.38, 0.49, abs(fract(gyr(q * 4.6 - 1.3) * 9.0) - 0.5)) * 0.5;
             float rim = 0.0;
             vec3 surf = pal(k + 0.33) * gridL * (0.35 + amp * 1.6 + uBeat * 0.6);
+            surf += pal(k + 0.5) * fineL * (0.3 + amp * 0.8);
             surf += pal(k + 0.1) * topo * (0.3 + amp * 0.9);
+            surf += pal(k + 0.75) * topo2 * (0.25 + amp * 0.8);
             surf += pal(k + 0.6) * rim * 0.5;
             col += surf * exp(-t * 0.1) * 1.25;
           }
