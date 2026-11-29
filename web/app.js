@@ -448,6 +448,13 @@ async function initAudio() {
 let curAc = null;
 let curSrc = null;
 let touchQuiet = 0, touchMsg = "";
+const DEBUG_AUDIO = /[?&]debug\b/.test(location.search);
+const dbgEl = document.createElement("pre");
+if (DEBUG_AUDIO) {
+  dbgEl.style.cssText = "position:fixed;left:8px;right:8px;top:calc(60px + env(safe-area-inset-top));z-index:40;margin:0;padding:8px;font:12px Menlo,monospace;color:#57ff3d;background:rgba(0,0,0,0.7);white-space:pre-wrap;pointer-events:none;";
+  document.body.appendChild(dbgEl);
+}
+let curStream = null, micLike = false, agcNode = null, agcGain = 1, agcPeak = 0, rawLevel = 0;
 function primeAudio() {
   try {
     if (!curAc) curAc = new (window.AudioContext || window.webkitAudioContext)();
@@ -470,8 +477,17 @@ async function startAnalysers(stream, label) {
   const wake = () => { if (ac.state === "suspended") ac.resume().catch(() => {}); };
   addEventListener("keydown", wake);
   addEventListener("pointerdown", wake);
-  const src = ac.createMediaStreamSource(stream);
-  curSrc = src;
+  const srcRaw = ac.createMediaStreamSource(stream);
+  curSrc = srcRaw;
+  curStream = stream;
+  // microfone (celular, navegador, Mac sem BlackHole) chega baixo: um ganho que se ajusta
+  // sozinho leva o som a um nível em que a batida aparece. Som direto do sistema não passa por ele.
+  const src = ac.createGain();
+  srcRaw.connect(src);
+  micLike = !IS_ELECTRON && label !== "som do computador" && !/blackhole/i.test(label);
+  agcNode = micLike ? src : null;
+  agcGain = 1;
+  agcPeak = 0;
   analyser = ac.createAnalyser();
   analyser.fftSize = 2048;
   analyser.smoothingTimeConstant = 0.82;
@@ -6051,6 +6067,14 @@ function animate() {
       s += waveL[i] * waveL[i];
     }
     level = Math.sqrt(s / 64);
+    rawLevel = level / agcGain;
+    if (agcNode) {
+      // segue o pico recente e mira um nível confortável; sobe devagar, desce rápido
+      agcPeak = Math.max(level, agcPeak * 0.997);
+      const want = Math.min(40, Math.max(1, agcGain * (0.16 / Math.max(agcPeak, 0.0005))));
+      agcGain += (want - agcGain) * (want < agcGain ? 0.08 : 0.012);
+      agcNode.gain.value = agcGain;
+    }
   }
 
   // ---------- batida ----------
@@ -6874,10 +6898,18 @@ function animate() {
       hudHtml = html;
       if (!IS_TOUCH) hud.innerHTML = html;
     }
+    if (DEBUG_AUDIO && frame % 15 === 0) {
+      const tr = curStream && curStream.getAudioTracks()[0];
+      dbgEl.textContent =
+        `ctx ${curAc ? curAc.state + " " + curAc.sampleRate : "nenhum"} | fonte ${audioSource || "-"}\n` +
+        `faixa ${tr ? tr.readyState + (tr.muted ? " MUDA" : "") + (tr.enabled ? "" : " desligada") : "nenhuma"}\n` +
+        `nivel ${rawLevel.toFixed(4)} ganho ${agcGain.toFixed(1)} grave ${bass.toFixed(2)} bpm ${mus.bpm || 0}\n` +
+        `toque ${IS_TOUCH} quadro ${frame}`;
+    }
     // celular: avisa quando o som não está chegando, em vez de ficar parado sem explicação
     if (IS_TOUCH && analyser && frame % 30 === 0 && !document.body.classList.contains("micerr")) {
       const asleep = curAc && curAc.state !== "running";
-      touchQuiet = silent ? touchQuiet + 1 : 0;
+      touchQuiet = rawLevel < 0.0006 ? touchQuiet + 1 : 0;
       const msg = asleep ? "toque na tela pra ligar o som" : touchQuiet > 12 ? "não estou ouvindo nada — aumente o som ou chegue mais perto da caixa" : "";
       if (msg !== touchMsg) {
         touchMsg = msg;
