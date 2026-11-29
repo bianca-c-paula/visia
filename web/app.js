@@ -83,7 +83,7 @@ setPalette(0);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -2668,25 +2668,8 @@ Object.assign(cosMode.u, { uFold: { value: 0.53 }, uPunch: { value: 0 } });
 const cosSt = { foldT: 0.53 };
 
 
-// cromo: metal líquido espelhado (techno). Cinco gotas de cromo se fundem e se
-// separam; o que colore é o reflexo: tubos de neon e um estrobo que bate no kick.
-const croMode = makePsy(`
-  float smin(float a, float b, float k){
-    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-    return mix(b, a, h) - k * h * (1.0 - h);
-  }
-  float map(vec3 p){
-    float tt = uTravel * 0.22;
-    float d = 10.0;
-    for (int i = 0; i < 5; i++) {
-      float fi = float(i);
-      vec3 c = vec3(sin(tt * 0.7 + fi * 1.3), cos(tt * 0.9 + fi * 2.1), sin(tt * 0.5 + fi * 0.7)) * (0.55 + uBass * 0.45);
-      d = smin(d, length(p - c) - (0.4 + 0.16 * fft(0.03 + fi * 0.09)), 0.5);
-    }
-    // o kick arrepia a superfície
-    d += 0.035 * uBeat * sin(p.x * 9.0 + uTime * 6.0) * sin(p.y * 8.0) * sin(p.z * 7.0);
-    return d;
-  }
+// ambiente de estúdio que o metal reflete (usado no cromo e no sigilo)
+const CHROME_ENV = `
   // Cromo de verdade é reflexo: céu claro em cima, uma faixa branca estourada
   // logo acima do horizonte, linha preta no horizonte e chão escuro embaixo,
   // mais painéis de luz de estúdio. O ambiente gira com a música, então o
@@ -2712,6 +2695,110 @@ const croMode = makePsy(`
     c += vec3(1.0) * pow(max(0.0, -r.z), 40.0) * uBeat * 2.5;
     return c;
   }
+`;
+// sigilo: tribal cyber cromado. Estrela de espinhos de metal líquido, com membranas
+// entre eles; os espinhos crescem com o som, disparam no kick e a forma inteira
+// se refaz a cada 16 batidas. Fundo preto com traços de glitch.
+const sigMode = makePsy(`
+  uniform vec4 uSp[14]; uniform float uTwist;
+  float hh(float x){ return fract(sin(x * 91.345) * 47453.5453); }
+  float smin(float a, float b, float k){
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+  }
+  float map(vec3 p){
+    float lp = length(p);
+    if (lp > 2.6) return lp - 2.3;
+    // as lâminas curvam de leve, como tribal
+    p.xy = rot(lp * uTwist) * p.xy;
+    float d = lp - 0.2;
+    for (int i = 0; i < 14; i++) {
+      vec3 a = uSp[i].xyz;
+      float L = length(a);
+      vec3 n = a / L;
+      float h = clamp(dot(p, n) / L, 0.0, 1.0);
+      float r = uSp[i].w * (1.0 - h) * (1.0 - h * 0.35);
+      d = smin(d, length(p - n * h * L) - r, 0.17);
+    }
+    return d;
+  }
+  ${CHROME_ENV}
+  vec3 nrm(vec3 p){
+    vec2 e = vec2(0.003, 0.0);
+    return normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    // fundo: traços horizontais de glitch, piscando no kick
+    float row = floor(uv.y * 95.0);
+    float hr = hh(row + floor(uTime * 2.5) * 7.0);
+    float dash = step(0.88, hr) * step(fract(uv.x * (1.5 + hr * 5.0) + hr * 13.0), 0.18 + 0.3 * hh(row * 3.1));
+    vec3 col = uv3(0.1 + hr * 0.2) * dash * (0.18 + uBeat * 0.35);
+    vec3 ro = vec3(0.0, 0.0, -4.2 + uBeat * 0.2);
+    vec3 rd = normalize(vec3(uv, 1.6));
+    mat2 ry = rot(sin(uTime * 0.21) * 0.5 + uSpin * 0.05);
+    mat2 rx = rot(sin(uTime * 0.17) * 0.3);
+    ro.xz = ry * ro.xz; rd.xz = ry * rd.xz;
+    ro.yz = rx * ro.yz; rd.yz = rx * rd.yz;
+    float t = 0.0;
+    float hit = 0.0;
+    for (int i = 0; i < 64; i++) {
+      float d = map(ro + rd * t);
+      if (d < 0.0018) { hit = 1.0; break; }
+      t += d * 0.8;
+      if (t > 8.0) break;
+    }
+    if (hit > 0.5) {
+      vec3 p = ro + rd * t;
+      vec3 n = nrm(p);
+      vec3 r = reflect(rd, n);
+      float fres = pow(1.0 - max(0.0, dot(-rd, n)), 3.0);
+      float ao = clamp(map(p + n * 0.2) / 0.2, 0.0, 1.0);
+      // metal escuro e espelhado, com a cor da paleta escorrendo nos reflexos
+      vec3 refl = env(r);
+      // mais contraste: espelho escuro com brilhos estourados
+      refl = refl * refl * 0.75;
+      refl = mix(refl, refl * uv3(0.12 + r.y * 0.2) * 2.4, 0.3);
+      col = refl * (0.4 + 0.6 * ao) + uv3(0.2) * fres * fres * 0.45;
+    }
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.3);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+sigMode.u.uSp = { value: Array.from({ length: 14 }, () => new THREE.Vector4(1, 0, 0, 0.1)) };
+sigMode.u.uTwist = { value: 0.25 };
+const sigSt = { spikes: [], kick: 0 };
+function sigNew() {
+  // 14 direções espalhadas, achatadas no plano da tela (lê como estrela); umas longas, outras curtas
+  sigSt.spikes = Array.from({ length: 14 }, (_, i) => {
+    const a = (i / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+    const z = (Math.random() - 0.5) * 0.9;
+    const dir = new THREE.Vector3(Math.cos(a), Math.sin(a), z).normalize();
+    const long = Math.random() < 0.4;
+    return { dir, len: long ? 1.5 + Math.random() * 0.7 : 0.6 + Math.random() * 0.6, rad: long ? 0.17 : 0.13 + Math.random() * 0.08, cur: null };
+  });
+}
+sigNew();
+// cromo: metal líquido espelhado (techno). Cinco gotas de cromo se fundem e se
+// separam; o que colore é o reflexo: tubos de neon e um estrobo que bate no kick.
+const croMode = makePsy(`
+  float smin(float a, float b, float k){
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+  }
+  float map(vec3 p){
+    float tt = uTravel * 0.22;
+    float d = 10.0;
+    for (int i = 0; i < 5; i++) {
+      float fi = float(i);
+      vec3 c = vec3(sin(tt * 0.7 + fi * 1.3), cos(tt * 0.9 + fi * 2.1), sin(tt * 0.5 + fi * 0.7)) * (0.55 + uBass * 0.45);
+      d = smin(d, length(p - c) - (0.4 + 0.16 * fft(0.03 + fi * 0.09)), 0.5);
+    }
+    // o kick arrepia a superfície
+    d += 0.035 * uBeat * sin(p.x * 9.0 + uTime * 6.0) * sin(p.y * 8.0) * sin(p.z * 7.0);
+    return d;
+  }
+  ${CHROME_ENV}
   float march(vec3 ro, vec3 rd, int steps){
     float t = 0.0;
     for (int i = 0; i < 56; i++) {
@@ -2781,7 +2868,7 @@ const oraMode = makePsy(`
     if (i == 5) return vec3(0.35, 0.3, 1.0);
     return vec3(0.8, 0.3, 1.0);
   }
-  uniform float uScanY; uniform float uFlip; uniform float uArm; uniform float uBeatN;
+  uniform float uScanY; uniform float uFlip; uniform float uArm; uniform float uBeatN; uniform float uKund;
   float oh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float ohf(float x){ return fract(sin(x * 91.345) * 47453.5453); }
   // figura: (luminância, alfa); ocupa 0.82 da altura
@@ -2829,6 +2916,15 @@ const oraMode = makePsy(`
     float below = uScanY - p.y;
     float drip = step(0.0, below) * step(below, len) * step(bxL, p.x) * step(p.x, bxR);
     if (drip > 0.5) fp.y = uScanY + 0.003;
+    // auréola: disco de luz atrás da cabeça, com anel de pétalas e raios, pulsando no grave
+    vec2 hc = p - toScr(uChak[5]);
+    float hl = length(hc), ha = atan(hc.y, hc.x);
+    float R = hg * 0.36 * (1.0 + uBass * 0.08);
+    float pa = abs(fract(ha * 12.0 / (2.0 * PI) + uSpin * 0.04) - 0.5) * 2.0;
+    float pr = R * (0.8 + 0.2 * (1.0 - pa * pa));
+    col += uv3(0.08 + hl * 1.2) * (smoothstep(0.004, 0.0, abs(hl - pr)) + smoothstep(0.003, 0.0, abs(hl - R * 0.8)) * 0.7 + smoothstep(0.003, 0.0, abs(hl - R * 1.08)) * 0.5);
+    col += uv3(0.3) * pow(max(0.0, sin(ha * 20.0 - uSpin * 0.6)), 12.0) * smoothstep(R * 1.9, R * 1.1, hl) * step(R * 1.1, hl) * (0.25 + uBeat * 0.35);
+    col += uv3(0.15) * exp(-hl / R * 2.2) * (0.1 + uBass * 0.14);
     // braços em eco: metade de fora de cópias giradas em volta dos ombros
     vec2 piv = toScr(uChak[4]);
     for (int k = 3; k >= 1; k--) {
@@ -2838,12 +2934,13 @@ const oraMode = makePsy(`
         vec2 q = rot(sg * fk * (0.06 + uArm * 0.24)) * (fp - piv) + piv;
         vec2 f = figAt(q);
         float mask = f.y * smoothstep(0.02, 0.08, sg * (q.x - piv.x)) * smoothstep(-0.3 * hg, -0.1 * hg, q.y - piv.y);
-        col = mix(col, chakCol(4 - k) * tone(fp, f.x * 0.8) * (0.5 - fk * 0.08), mask);
+        col = mix(col, uv3(0.1 + fk * 0.12) * (tone(fp, f.x * 0.9) * 0.8 + f.x * 0.25) * (0.95 - fk * 0.15), mask);
       }
     }
     // figura principal em P&B
     vec2 f = figAt(fp);
-    col = mix(col, vec3(0.93, 0.9, 0.82) * (tone(fp, f.x * 1.1) * 0.8 + pow(f.x, 0.8) * 0.5 + 0.05), f.y);
+    vec3 ink = mix(vec3(0.95, 0.92, 0.85), uv3(0.02 + f.x * 0.22), 0.4);
+    col = mix(col, ink * (tone(fp, f.x * 1.1) * 0.8 + pow(f.x, 0.8) * 0.55 + 0.05), f.y);
     col += vec3(0.3, 0.9, 1.0) * drip * f.y * 0.3;
     // canal central: liga os 7 chakras da raiz à coroa e sobe até o ápice
     float sp = step(seg(p, toScr(uChak[6]), A), 0.0011);
@@ -2862,8 +2959,13 @@ const oraMode = makePsy(`
       float amp = fft(0.02 + fi * 0.07);
       float read = exp(-abs(uScanY - c.y) * 25.0);
       col = mix(col, vec3(0.0), step(m, 0.5));
-      col = mix(col, chakCol(i) * (0.4 + amp * 2.0 + read * 1.5), g);
+      float kund = exp(-pow(fi - uKund * 7.5, 2.0) * 1.3);
+      col = mix(col, chakCol(i) * (0.4 + amp * 2.0 + read * 1.5 + kund * 2.2), g);
+      col += chakCol(i) * exp(-length(p - c) / (0.05 * hg)) * kund * 0.5;
     }
+    float burst = smoothstep(0.8, 1.0, uKund) * (1.0 - smoothstep(1.0, 1.35, uKund));
+    vec2 ab = p - A;
+    col += vec3(1.0, 0.92, 1.0) * burst * (exp(-length(ab) * 26.0) * 1.5 + pow(max(0.0, sin(atan(ab.y, ab.x) * 14.0)), 16.0) * exp(-length(ab) * 9.0) * 0.6);
     // pontos rastreados: cabeça e extremidades da figura
     for (int k = 0; k < 5; k++) {
       float fk = float(k);
@@ -2932,6 +3034,7 @@ Object.assign(oraMode.u, {
   uFlip: { value: 0 },
   uArm: { value: 0 },
   uBeatN: { value: 0 },
+  uKund: { value: 2 },
 });
 const ORA_FIGS = "buddha-seated buddha shiva vishnu tara devi parvati durga kali surya ganesha krishna yakshi ganga".split(" ");
 const oraSt = { scan: 0, armT: 0.3, flipUntil: -1, picked: -99, last: null };
@@ -2982,6 +3085,7 @@ const MODES = [
   { name: "hórus", group: horMode.group, after: false, bloomStrength: 0.2, sym: false, calm: false },
   { name: "cosmos", group: cosMode.group, after: false, bloomStrength: 0.35, sym: true, calm: true },
   { name: "cromo", group: croMode.group, after: false, bloomStrength: 0.15, sym: false, calm: false },
+  { name: "sigilo", group: sigMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup]) {
@@ -3038,7 +3142,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -3627,6 +3731,8 @@ function animate() {
       if (beat) {
         u.uBeatN.value = mus.beats % 4096;
         O.armT = O.armT > 0.5 ? 0.15 : 0.85 + bass * 0.3;
+        // a energia sobe a coluna de 2 em 2 batidas
+        if (mus.beats % 2 === 0) u.uKund.value = -0.1;
         if (mus.beats - O.picked >= 32) oraPick();
       }
       if (mus.state === "drop" && t - mus.dropT < 0.02) {
@@ -3634,6 +3740,7 @@ function animate() {
         O.flipUntil = mus.beats + 16;
       }
       u.uFlip.value = mus.beats < O.flipUntil ? 1 : 0;
+      u.uKund.value += 0.016 / ((beatSt.locked ? beatSt.period : 0.47) * 1.5);
       u.uArm.value += (O.armT - u.uArm.value) * 0.1;
       // scanner desce varrendo, mais rápido quando o som pesa
       O.scan = (O.scan + 0.0014 * (0.5 + bass * 1.5 + mid * 0.5)) % 1;
@@ -3642,6 +3749,26 @@ function animate() {
       const yTop = (lm.top[1] - 0.5) * hg + 0.03;
       const yBase = (lm.base[1] - 0.5) * hg - 0.01;
       u.uScanY.value = yTop - O.scan * (yTop - yBase);
+    }
+    if (pm === sigMode) {
+      const S = sigSt;
+      if (beat) {
+        S.kick = 0.25 + bass * 0.4;
+        if (mus.beats % 16 === 0) sigNew();
+      }
+      if (mus.state === "drop" && t - mus.dropT < 0.02) sigNew();
+      S.kick *= 0.88;
+      S.spikes.forEach((sp, i) => {
+        // cada espinho ouve uma faixa do som; o kick empurra todos pra fora
+        const amp = freq[4 + i * 7] / 255;
+        const len = sp.len * (0.7 + amp * 0.55) + S.kick * (0.3 + (i % 3) * 0.2);
+        const v = u.uSp.value[i];
+        v.x += (sp.dir.x * len - v.x) * 0.12;
+        v.y += (sp.dir.y * len - v.y) * 0.12;
+        v.z += (sp.dir.z * len - v.z) * 0.12;
+        v.w += (sp.rad * (0.85 + bass * 0.3) - v.w) * 0.12;
+      });
+      u.uTwist.value = 0.22 + Math.sin(t * 0.3) * 0.18 + mid * 0.1;
     }
     if (pm === cosMode) {
       // a forma do fractal muda a cada 16 batidas (de leve: muda tudo com pouco)
@@ -3805,7 +3932,7 @@ function animate() {
       chip("A", "telas auto", autoTiles) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;
