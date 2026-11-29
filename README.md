@@ -86,7 +86,7 @@ Os downloads da página de Releases são gerados automaticamente pelo GitHub Act
 
 ## Créditos
 
-Código por Bianca Melo, sob a [licença MIT](LICENSE). Imagens de domínio público e CC0 do Cleveland Museum of Art, da NASA e de Ernst Haeckel. Lista completa em [CREDITS.md](CREDITS.md). Feito com [three.js](https://threejs.org).
+Código sob a [licença MIT](LICENSE). Imagens de domínio público e CC0 do Cleveland Museum of Art, da NASA e de Ernst Haeckel. Lista completa em [CREDITS.md](CREDITS.md). Feito com [three.js](https://threejs.org).
 
 ---
 
@@ -101,4 +101,4 @@ Visia listens to whatever is playing on your computer and draws in real time: 23
 
 **Keys:** `1`–`0`, `[`, `]`, `Z`, `X`, `V`, `B`, `N`, `Y`, `U`, `I`, `O`, `L`, `J` visuals · `6` again flips the tarot card · `=`/`-` multiply/divide screens · `A` auto-multiply · `T` trails · `W` melt · `M` next · `C` colors · `K` symmetry · `P` performance mode (clean output + auto-VJ) · `G` glitch · `F` fullscreen · `Q` quit.
 
-Code: MIT © Bianca Melo. Images: public domain / CC0, plus a few CC BY photos credited by author, see [CREDITS.md](CREDITS.md).
+Code: MIT. Images: public domain / CC0, plus a few CC BY photos credited by author, see [CREDITS.md](CREDITS.md).
