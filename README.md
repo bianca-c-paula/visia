@@ -44,7 +44,7 @@
   <img src="docs/devi.jpg" width="32%" alt="devi" />
 </p>
 
-O Visia escuta o som que está tocando e desenha em tempo real. São 23 visuais que acompanham a batida, o BPM e as mudanças da música.
+O Visia escuta o som que está tocando e desenha em tempo real. São 24 visuais que acompanham a batida, o BPM e as mudanças da música.
 
 Feito pra ser confortável de assistir: sem estrobo, sem flash branco, a tela não pulsa inteira no kick (cada objeto reage por conta própria) e o brilho nunca estoura.
 
@@ -97,7 +97,7 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 | `H` | esconde/mostra o painel de comandos |
 | `Q` | sair |
 
-**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · mata · buda · catedral · devi · tribal · fera · relevo · fractal
+**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · mata · buda · catedral · devi · tribal · fera · relevo · fractal · pena
 
 **Imagens suas:** arquivos postos na pasta de imagens (Mac: `~/Library/Application Support/Visia/images`) entram pelo começo do nome: `mata-` (floresta; havendo as suas, só elas são usadas), `tribal-`, `buda-`, `kali-` e `fera-`.
 
@@ -127,7 +127,7 @@ Código sob a [licença MIT](LICENSE). Imagens de domínio público e CC0 do Cle
 
 ## English
 
-Visia listens to whatever is playing on your computer and draws in real time: 23 visuals that follow the beat, BPM, breaks and drops.
+Visia listens to whatever is playing on your computer and draws in real time: 24 visuals that follow the beat, BPM, breaks and drops.
 
 **Download:** grab the latest build from [Releases](https://github.com/bianca-c-paula/visia/releases/latest). **On a phone:** open [bianca-c-paula.github.io/visia](https://bianca-c-paula.github.io/visia/), tap to start and allow the microphone; swipe sideways to change visuals. No strobe, no white flash, no whole-screen beat pulse.
 

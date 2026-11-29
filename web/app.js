@@ -105,7 +105,7 @@ setPalette(0, true);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "L", "J", "O"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "L", "J", "O", "R"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -5176,6 +5176,232 @@ const floMode = makePsy(`
 `);
 Object.assign(floMode.u, { uEn: { value: 0 }, uKs: { value: 0 }, uRun: { value: 2 }, uL: { value: [0, 0, 0, 0, 0, 0, 0, 0] }, uMorph: { value: 0 } });
 const floSt = { en: 0, k: 0, run: 2, morph: 0 };
+// pena: criatura simétrica nos dois eixos, feita de lâminas cromadas. Asas em
+// leque, lanças pros lados, samambaias enroladas em espiral, chifres roxos com
+// esferas, cordões de pérolas e um cristal facetado no centro. Tudo metal: cada
+// lâmina reflete o ambiente, que gira com a música. As penas abrem com o som,
+// as pérolas piscam cada uma na sua faixa e o kick corre da base à ponta.
+const penMode = makePsy(`
+  uniform float uEn; uniform float uKs; uniform float uRun; uniform float uL[8]; uniform float uMorph;
+  ${CHROME_ENV}
+  vec3 iri(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
+  float h1(float x){ return fract(sin(x * 127.1) * 43758.5453); }
+  float n2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float nz(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(n2(i), n2(i + vec2(1, 0)), f.x), mix(n2(i + vec2(0, 1)), n2(i + vec2(1, 1)), f.x), f.y);
+  }
+  // metal: reflexo do ambiente tingido, com quina clara
+  vec3 chrome(vec2 n, vec3 tintc, float spin){
+    float z = sqrt(max(0.0, 1.0 - dot(n, n)));
+    vec3 N = vec3(rot(spin) * n, z);
+    vec3 r = reflect(vec3(0.0, 0.0, -1.0), N);
+    vec3 e = env(r.xzy * vec3(1.0, -1.0, 1.0) + vec3(0.0, 0.25, 0.0));
+    float l = dot(e, vec3(0.33));
+    // metal escuro e colorido: o branco fica só no estalo do reflexo
+    return tintc * (0.1 + 0.85 * smoothstep(0.08, 0.95, l)) + vec3(1.0) * smoothstep(0.95, 1.6, l) * 0.45 + vec3(1.0) * pow(z, 16.0) * 0.12;
+  }
+  // pena no espaço local: eixo em y (0..L), lâminas pros dois lados
+  vec4 feather(vec2 q, float L, float W, float s, float id, float lvl, float hue){
+    float t = q.y / L;
+    float ax = abs(q.x);
+    if (t < -0.2 || t > 1.3 || ax > W * 1.2) return vec4(0.0);
+    float slant = 1.3 - 0.5 * lvl;
+    float yy = q.y - ax * slant - ax * ax * 1.6 / W;
+    float k = floor(yy / s);
+    float y0 = (k + 0.5) * s;
+    float t0 = y0 / L;
+    if (t0 < 0.02 || t0 > 1.0) return vec4(0.0);
+    float len = W * pow(sin(PI * pow(t0, 0.7)), 0.5) * (1.0 - 0.4 * t0) * (0.85 + 0.25 * lvl);
+    float u = ax / max(len, 1e-4);
+    if (u > 1.0) return vec4(0.0);
+    float th = s * 0.56 * pow(1.0 - u, 0.5) + 0.0008;
+    float dd = yy - y0;
+    float a = smoothstep(th, th * 0.8, abs(dd));
+    // lâminas alternadas: uma na cor da pena, outra escura avermelhada
+    float alt = mod(k, 2.0);
+    vec3 tc = iri(hue + 0.12 * sin(t0 * 5.0 + id) + uHue);
+    tc = mix(tc, uv3(hue + t0 * 0.3), 0.08);
+    if (alt > 0.5) tc = mix(tc * 0.35, vec3(0.45, 0.08, 0.1), 0.5);
+    vec2 n = vec2(dd / th, (u - 0.5) * 0.5) * 0.96;
+    float prof = sqrt(max(0.0, 1.0 - (dd / th) * (dd / th)));
+    float gs = dot(tc, vec3(0.33));
+    tc = max(mix(vec3(gs), tc, 1.6), 0.0);
+    // lâmina cheia de cor, com um fio de reflexo e a quina clara
+    vec3 c = tc * (0.06 + 0.62 * prof * prof * prof) + chrome(n, tc, id * 1.3 + sign(q.x) * 0.6) * 0.3 + vec3(0.9, 1.0, 1.0) * pow(prof, 14.0) * 0.3;
+    // ponta quase branca, raiz na sombra
+    c = mix(c * (0.3 + 0.7 * smoothstep(0.0, 0.3, u)), mix(c, vec3(0.8, 1.0, 0.95), 0.22), pow(u, 3.0));
+    // kick: brilho correndo da base pra ponta
+    c *= 1.0 + 1.5 * uKs * exp(-pow((t0 - uRun) * 4.0, 2.0));
+    // espinha de metal no eixo
+    float rw = 0.007 * (1.0 - t) + 0.0015;
+    float rach = smoothstep(rw, rw * 0.6, ax) * step(0.0, t) * step(t, 1.0);
+    vec3 rc = chrome(vec2(q.x / rw * 0.9, 0.0), vec3(0.8, 0.9, 1.0), id);
+    c = mix(c, rc, rach);
+    return vec4(c, max(a, rach));
+  }
+  void put(inout vec3 col, vec4 f){ col = mix(col, f.rgb, f.a); }
+  void straight(inout vec3 col, vec2 p, vec2 c, float ang, float L, float W, float bend, float s, float id, float lvl, float hue){
+    vec2 q = rot(-ang) * (p - c);
+    q.x += bend * q.y * q.y / L;
+    float sh = feather(q + rot(-ang) * vec2(-0.012, 0.014), L * (0.9 + 0.2 * lvl), W, s, id, lvl, hue).a;
+    col *= 1.0 - 0.6 * sh;
+    put(col, feather(q, L * (0.9 + 0.2 * lvl), W, s, id, lvl, hue));
+  }
+  // samambaia: a mesma pena enrolada numa espiral
+  void fern(inout vec3 col, vec2 p, vec2 c, float r0, float b, float turns, float dir, float W, float id, float lvl, float hue){
+    vec2 d = p - c;
+    d.x *= dir;
+    float r = length(d);
+    if (r > r0 * 1.6 + W) return;
+    float th = atan(d.y, d.x) + 0.25 * sin(uMorph * 0.3 + id);
+    float open = 1.0 + 0.14 * lvl;
+    for (int n = 0; n < 3; n++) {
+      float tn = th + 6.2832 * float(n);
+      if (tn < 0.0 || tn > turns * 6.2832) continue;
+      float rs = r0 * open * exp(-b * tn);
+      vec2 q = vec2((r - rs) / exp(-b * tn * 0.7), tn * r0 * 0.75);
+      put(col, feather(q, turns * 6.2832 * r0 * 0.75, W, 0.03, id, lvl, hue));
+    }
+  }
+  // esfera de metal
+  void pearl(inout vec3 col, vec2 d, float r, vec3 tc, float on){
+    float rho = length(d) / r;
+    if (rho > 1.0) return;
+    vec3 c = chrome(d / r * 0.97, tc, 0.4) * (0.55 + 0.9 * on) + tc * on * 0.35;
+    col = mix(col, c, smoothstep(1.0, 0.9, rho));
+  }
+  // cordão de pérolas num arco
+  void pearls(inout vec3 col, vec2 p, vec2 c, float R, float a0, float a1, float n, float r, float id){
+    vec2 d = p - c;
+    float an = atan(d.x, d.y);
+    float u = (an - a0) / (a1 - a0);
+    if (u < 0.0 || u > 1.0 || abs(length(d) - R) > r * 1.3) return;
+    float k = floor(u * n);
+    float ac = a0 + (k + 0.5) / n * (a1 - a0);
+    float on = fft(0.04 + fract(k * 0.37 + id * 0.3) * 0.55);
+    float sz = r * (0.55 + 0.45 * sin(PI * (k + 0.5) / n)) * (0.85 + 0.4 * on);
+    pearl(col, d - vec2(sin(ac), cos(ac)) * R, sz, mix(vec3(0.95, 0.9, 0.8), iri(0.83 + k * 0.01 + uHue), mod(k, 2.0)), on);
+  }
+  // chifre: tubo roxo de metal que afina, com esferas amarelas
+  void horn(inout vec3 col, vec2 p, vec2 c, float R, float a0, float a1, float w, float id){
+    vec2 d = p - c;
+    float an = atan(d.x, d.y);
+    float u = (an - a0) / (a1 - a0);
+    if (u < 0.0 || u > 1.0) return;
+    float th = w * (1.0 - 0.85 * u);
+    float x = length(d) - R;
+    if (abs(x) > th * 2.2) return;
+    if (abs(x) < th) {
+      vec3 c1 = chrome(vec2(x / th * 0.95, 0.0), iri(0.17 + uHue) * 0.9, an);
+      col = mix(col, c1 * (0.7 + 0.3 * sin(u * 60.0)), smoothstep(th, th * 0.85, abs(x)));
+    }
+    pearls(col, p, c, R, a0, a1, 14.0, th * 0.75 + 0.002, id);
+  }
+  // tentáculo listrado: tubo em arco, faixas claras e roxas
+  void stripe(inout vec3 col, vec2 p, vec2 c, float R, float a0, float a1, float w, float id){
+    vec2 d = p - c;
+    float an = atan(d.x, d.y);
+    float u = (an - a0) / (a1 - a0);
+    if (u < 0.0 || u > 1.0) return;
+    float th = w * (1.0 - 0.7 * u);
+    float x = length(d) - R;
+    if (abs(x) > th) return;
+    float band = smoothstep(-0.2, 0.2, sin(u * 46.0 + id - uMorph * 0.8));
+    vec3 tc = mix(iri(0.2 + uHue) * 0.55, vec3(0.9, 0.95, 1.0), band);
+    vec3 c1 = tc * (0.1 + 0.9 * (1.0 - (x / th) * (x / th))) + chrome(vec2(x / th * 0.95, 0.0), tc, an) * 0.3;
+    col = mix(col * (1.0 - 0.5 * smoothstep(th * 1.6, th, abs(x))), c1, smoothstep(th, th * 0.85, abs(x)));
+  }
+  // cristal facetado
+  void gem(inout vec3 col, vec2 q, float w, float hu, float hd, float hue){
+    float dm = abs(q.x) / w + abs(q.y) / (q.y > 0.0 ? hu : hd);
+    if (dm > 1.0) return;
+    // facetas: cada triângulo reflete de um jeito
+    float f1 = step(0.0, q.x), f2 = step(0.0, q.y), f3 = step(0.5, dm);
+    vec2 n = vec2((f1 - 0.5) * 1.1, (f2 - 0.5) * 0.7) * (0.45 + 0.4 * f3);
+    vec3 tc = iri(hue + f3 * 0.18 + f2 * 0.3 + uHue + uTime * 0.02);
+    vec3 c = chrome(n, tc, uMorph * 0.2) + tc * (0.25 + 0.5 * uL[0]) * (1.0 - dm);
+    // arestas claras
+    float edge = min(min(abs(q.x) / w, abs(q.y) / hu), min(abs(dm - 0.5), 1.0 - dm));
+    c += vec3(0.8) * smoothstep(0.035, 0.0, edge);
+    col = mix(col, c, smoothstep(1.0, 0.97, dm));
+  }
+  // a criatura (p já vem espelhado em x): coroa em cima, chifres pros lados,
+  // leques e espirais embaixo, esfera no centro
+  vec3 creature(vec2 p){
+    vec3 col = vec3(0.0);
+    float sw = 0.06 * sin(uMorph * 0.35);
+    // atrás: leque largo de penas pra baixo e pros lados
+    straight(col, p, vec2(0.06, -0.04), 1.95 + sw, 0.42, 0.1, 0.25, 0.04, 6.0, uL[4], 0.5);
+    straight(col, p, vec2(0.05, -0.05), 2.35 + sw, 0.4, 0.1, 0.2, 0.04, 5.0, uL[3], 0.47);
+    straight(col, p, vec2(0.03, -0.06), 2.75 + sw * 0.6, 0.36, 0.085, 0.12, 0.036, 4.0, uL[3], 0.44);
+    // chifres roxos de contas saindo pros lados
+    horn(col, p, vec2(0.46, -0.52), 0.6, -0.45, 0.55, 0.024, 1.0);
+    horn(col, p, vec2(0.3, 0.42), 0.4, 3.6, 2.45, 0.012, 4.0);
+    // cordões de pérolas subindo em arco
+    pearls(col, p, vec2(0.0, 0.02), 0.36, 0.25, 1.15, 14.0, 0.009, 2.0);
+    pearls(col, p, vec2(0.0, -0.02), 0.4, 2.0, 2.9, 12.0, 0.007, 5.0);
+    // coroa: lâminas pra cima
+    straight(col, p, vec2(0.05, 0.03), 0.62 - sw, 0.36, 0.075, 0.3, 0.036, 9.0, uL[5], 0.53);
+    straight(col, p, vec2(0.04, 0.04), 0.3 - sw * 0.6, 0.4, 0.07, 0.18, 0.034, 8.0, uL[6], 0.5);
+    straight(col, p, vec2(0.02, 0.05), 0.08, 0.36, 0.05, 0.05, 0.03, 7.0, uL[7], 0.46);
+    // corpo: lâminas azuis deitadas, o eixo horizontal da criatura
+    straight(col, p, vec2(0.04, 0.0), 1.5708, 0.4, 0.05, 0.0, 0.022, 14.0, uL[1], 0.62);
+    // tentáculos listrados enrolando dos lados
+    stripe(col, p, vec2(0.26, 0.14), 0.13, 3.4, 0.9, 0.022, 1.0);
+    stripe(col, p, vec2(0.3, -0.13), 0.12, -0.3, 2.3, 0.018, 2.0);
+    // espirais de samambaia embaixo e dos lados
+    fern(col, p, vec2(0.13, -0.26), 0.11, 0.2, 1.7, -1.0, 0.06, 23.0, uL[1], 0.5);
+    fern(col, p, vec2(0.36, -0.2), 0.08, 0.22, 1.5, 1.0, 0.045, 25.0, uL[2], 0.46);
+    fern(col, p, vec2(0.2, 0.27), 0.06, 0.24, 1.4, 1.0, 0.035, 27.0, uL[5], 0.55);
+    // miolo: coroa pequena de penas curtas em volta da esfera
+    straight(col, p, vec2(0.0, 0.0), 0.55, 0.2, 0.04, 0.2, 0.017, 31.0, uL[2], 0.42);
+    straight(col, p, vec2(0.0, 0.0), 1.15, 0.2, 0.04, -0.2, 0.017, 32.0, uL[1], 0.58);
+    straight(col, p, vec2(0.0, 0.0), 2.0, 0.19, 0.04, 0.2, 0.017, 33.0, uL[2], 0.42);
+    straight(col, p, vec2(0.0, 0.0), 2.6, 0.18, 0.04, -0.2, 0.017, 34.0, uL[3], 0.5);
+    pearls(col, p, vec2(0.0, 0.0), 0.12, 0.15, 3.0, 12.0, 0.008, 3.0);
+    // cristais no eixo e nos lados
+    gem(col, p - vec2(0.0, 0.25), 0.035, 0.16, 0.08, 0.5);
+    gem(col, p - vec2(0.0, -0.25), 0.03, 0.07, 0.15, 0.3);
+    gem(col, p - vec2(0.47, 0.0), 0.05, 0.022, 0.022, 0.5);
+    // esfera do centro com malha de luz
+    vec2 d = p;
+    float rho = length(d) / 0.085;
+    if (rho < 1.0) {
+      vec3 sc = chrome(d / 0.085 * 0.97, iri(0.48 + uHue), 0.3);
+      float z = sqrt(1.0 - rho * rho);
+      vec2 sph = d / 0.085 / (1.0 + z);
+      float mesh = smoothstep(0.9, 1.0, abs(sin(atan(sph.y, sph.x) * 6.0 + uMorph * 0.3))) + smoothstep(0.9, 1.0, abs(sin(length(sph) * 22.0 - uMorph)));
+      sc += iri(0.45 + uHue) * mesh * (0.5 + 1.2 * uL[0] + uKs);
+      col = mix(col, sc, smoothstep(1.0, 0.95, rho));
+    }
+    return col;
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    vec2 p = vec2(abs(uv.x), uv.y);
+    // fundo: metal escuro azulado escorrendo, só um vulto
+    vec2 g = uv * 2.2 + vec2(0.0, uMorph * 0.05);
+    float f = nz(g * vec2(0.8, 3.0) + nz(g * 1.7) * 2.0);
+    vec2 gn = vec2(nz(g * vec2(0.8, 3.0) + 0.05) - f, nz(g * vec2(0.8, 3.0) + vec2(0.0, 0.05)) - f) * 9.0;
+    vec3 col = chrome(clamp(gn, -0.9, 0.9), vec3(0.12, 0.22, 0.6), 0.0) * 0.07 * smoothstep(0.3, 0.8, length(uv * vec2(0.8, 1.2)));
+    // a criatura maior e escura atrás, depois a da frente
+    vec3 back = creature(p * 0.48 + vec2(0.0, 0.02));
+    col = mix(col, vec3(dot(back, vec3(0.33))) * vec3(0.06, 0.16, 0.42) * 0.3, step(0.01, max(max(back.r, back.g), back.b)));
+    vec3 fg = creature(p * 0.95);
+    col = mix(col, fg, step(0.006, max(max(fg.r, fg.g), fg.b)));
+    // faíscas verdes soltas
+    vec2 sc = floor(uv * 26.0);
+    float sp = step(0.985, n2(sc)) * smoothstep(0.18, 0.0, length(fract(uv * 26.0) - 0.5)) * (0.4 + 0.6 * sin(uTime * (1.0 + n2(sc + 3.0) * 3.0) + n2(sc) * 40.0));
+    col += iri(0.45 + n2(sc + 7.0) * 0.2 + uHue) * max(sp, 0.0) * (0.5 + uEn);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.3);
+    // contraste: sombras fundas, cor cheia
+    col = pow(col, vec3(1.35)) * 1.25;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(penMode.u, { uEn: { value: 0 }, uKs: { value: 0 }, uRun: { value: 2 }, uL: { value: [0, 0, 0, 0, 0, 0, 0, 0] }, uMorph: { value: 0 } });
+const penSt = { en: 0, k: 0, run: 2, morph: 0 };
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -5623,6 +5849,7 @@ const MODES = [
   { name: "fera", group: ferMode.group, after: false, bloomStrength: 0.14, sym: false, calm: true },
   { name: "relevo", group: relMode.group, after: false, bloomStrength: 0.22, sym: false, calm: false, needs: "relevo" },
   { name: "fractal", group: floMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
+  { name: "pena", group: penMode.group, after: false, bloomStrength: 0.07, sym: false, calm: false },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group, catMode.group, ireMode.group]) {
@@ -5761,7 +5988,7 @@ if (IS_TOUCH) {
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "l", "j", "o"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "l", "j", "o", "r"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -6539,6 +6766,22 @@ function animate() {
         u.uL.value[i] += (amp - u.uL.value[i]) * 0.14;
       }
     }
+    if (pm === penMode) {
+      const F = penSt;
+      F.en += (bass * 0.6 + mid * 0.4 - F.en) * 0.05;
+      if (beat) { F.k = 0.6 + bass * 0.4; F.run = 0; }
+      F.k *= 0.95;
+      F.run += 0.03;
+      F.morph += 0.016 * (0.5 + F.en * 1.4);
+      u.uEn.value = F.en;
+      u.uKs.value = F.k;
+      u.uRun.value = F.run;
+      u.uMorph.value = F.morph;
+      for (let i = 0; i < 8; i++) {
+        const amp = freq[Math.floor((0.02 + i * 0.07) * freq.length)] / 255;
+        u.uL.value[i] += (amp - u.uL.value[i]) * 0.14;
+      }
+    }
     if (pm === ferMode) {
       if (u.uHas.value < 0.5) ferPick();
       if (u.uMix.value >= 1 && beat && mus.beats - ferSt.picked >= 64) ferPick();
@@ -6935,7 +7178,7 @@ function animate() {
       chip("E", "espelhar telas", tileMirror) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I L J O")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I L J O R")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       if (!IS_TOUCH) hud.innerHTML = html;
