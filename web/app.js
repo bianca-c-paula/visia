@@ -105,7 +105,7 @@ setPalette(0, true);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "L"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "L", "J"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -2257,6 +2257,8 @@ function addImage(url) {
       tx.minFilter = THREE.LinearFilter;
       tx.userData.aspect = tx.image.width / tx.image.height;
       tx.userData.name = name;
+      const isRel = /^(kali-|wm-(durga-(mahishasura-mardini|popular)|lakshmi|saraswati|kali-india)|kg-(devi|durga|lakshmi)|cma-tara-1970)/.test(name);
+      if (isRel) (tarotPools.relevo ||= []).push(tx);
       if (name.startsWith("kali-")) {
         (tarotPools.kalifull ||= []).push(tx);
         return;
@@ -2351,7 +2353,7 @@ function addImage(url) {
         try {
           const co = cutout(tx.image, tx.userData.paint);
           Object.assign(co.tex.userData, tx.userData, { cut: 1, lo: co.lo, hi: co.hi, lm: co.lm, frac: co.frac });
-          tx.dispose();
+          if (!isRel) tx.dispose();
           tx = co.tex;
         } catch (e) {
           nlog(`recorte falhou ${name}: ${e.message}`);
@@ -5038,6 +5040,89 @@ function ferPick() {
   ferSt.picked = mus.beats;
 }
 
+// relevo: uma pintura ou escultura de deusa vira ornamento de luz. A imagem é
+// espelhada no eixo e desdobrada pros lados (friso simétrico); só os contornos
+// aparecem, em relevo, sobre preto. Uma luz gira e varre o relevo, cada tom da
+// imagem acende com a sua faixa do som e o kick solta um anel de luz do centro.
+const relMode = makePsy(`
+  uniform sampler2D uA; uniform float uAspA; uniform sampler2D uB; uniform float uAspB;
+  uniform float uMix; uniform float uHas; uniform float uEn; uniform float uKs; uniform float uRing; uniform float uMorph;
+  float rn2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float rnz(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(rn2(i), rn2(i + vec2(1, 0)), f.x), mix(rn2(i + vec2(0, 1)), rn2(i + vec2(1, 1)), f.x), f.y);
+  }
+  // espelha no centro e desdobra pros lados, sem emenda
+  vec2 fold(vec2 p, float asp){
+    float u = abs(p.x) / (asp * 1.3) + 0.5;
+    u = 1.0 - abs(mod(u, 2.0) - 1.0);
+    // corta a moldura do papel: usa só o miolo da imagem
+    return vec2(mix(0.1, 0.9, u), mix(0.08, 0.92, clamp(p.y / 1.05 + 0.5, 0.0, 1.0)));
+  }
+  float lum(sampler2D t, vec2 q){ return dot(texture2D(t, q).rgb, vec3(0.299, 0.587, 0.114)); }
+  // (gradiente x, gradiente y, luminância)
+  vec3 grad(sampler2D t, float asp, vec2 p){
+    vec2 q = fold(p, asp);
+    vec2 e = vec2(1.0 / (460.0 * asp), 1.0 / 460.0);
+    float l = lum(t, q + vec2(-e.x, 0.0)), r = lum(t, q + vec2(e.x, 0.0));
+    float d = lum(t, q + vec2(0.0, -e.y)), u = lum(t, q + vec2(0.0, e.y));
+    float sx = step(0.0, p.x) * 2.0 - 1.0;
+    return vec3((r - l) * sx, u - d, (l + r + d + u) * 0.25);
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    if (uHas < 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    vec3 ga = grad(uA, uAspA, uv);
+    vec3 gb = grad(uB, uAspB, uv);
+    // troca de imagem em manchas, sem corte
+    float patch_ = rnz(uv * 3.0) * 0.8 + 0.1;
+    float m = smoothstep(patch_ - 0.1, patch_ + 0.1, uMix * 1.2 - 0.1);
+    vec3 g = mix(gb, ga, m);
+    float edge = length(g.xy) * 5.0;
+    float line = smoothstep(0.16, 0.6, edge);
+    // luz girando: o relevo acende de um lado e apaga do outro
+    float la = uMorph * 0.5;
+    float emb = dot(normalize(g.xy + 1e-5), vec2(cos(la), sin(la)));
+    float lit = 0.22 + 0.78 * smoothstep(-0.2, 1.0, emb);
+    // cada tom da imagem ouve uma faixa do som
+    float band = fft(0.03 + g.z * 0.45);
+    // varredura: uma faixa de luz atravessa o desenho
+    float sw = exp(-pow((uv.x * cos(la * 0.37) + uv.y * sin(la * 0.37) - sin(uMorph * 0.31) * 0.9) * 3.2, 2.0));
+    // kick: anel de luz saindo do centro
+    float rr = length(uv * vec2(0.8, 1.0));
+    float ring = exp(-pow((rr - uRing) * 6.0, 2.0)) * uKs;
+    vec3 c1 = uv3(g.z * 0.55 + emb * 0.12 + uTime * 0.01);
+    vec3 c2 = uv3(0.5 + g.z * 0.3 - rr * 0.2);
+    float pw = lit * (0.55 + 0.9 * band + 0.35 * uEn) + sw * 1.1 + ring * 1.6;
+    // as cópias dos lados ficam mais apagadas: a do centro manda
+    pw *= mix(1.0, 0.45, smoothstep(0.5, 0.75, abs(uv.x) / (uAspA * 1.3)));
+    vec3 col = mix(c1, c2, sw * 0.6 + ring * 0.5) * line * pw;
+    // miolo quase preto: só um resto da forma
+    col += c1 * g.z * 0.035;
+    // some pras bordas (nada de retângulo de foto)
+    col *= smoothstep(1.05, 0.55, rr) * smoothstep(0.54, 0.4, abs(uv.y));
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.5);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(relMode.u, { uA: { value: null }, uAspA: { value: 0.7 }, uB: { value: null }, uAspB: { value: 0.7 }, uMix: { value: 1 }, uHas: { value: 0 }, uEn: { value: 0 }, uKs: { value: 0 }, uRing: { value: 0 }, uMorph: { value: 0 } });
+const relSt = { en: 0, k: 0, ring: 2, morph: 0, last: null, picked: -99 };
+function relPick() {
+  const all = tarotPools.relevo || [];
+  if (!all.length) return;
+  let tx;
+  do tx = all[(Math.random() * all.length) | 0];
+  while (tx === relSt.last && all.length > 1);
+  const u = relMode.u;
+  u.uB.value = u.uA.value || tx;
+  u.uAspB.value = u.uA.value ? u.uAspA.value : tx.userData.aspect;
+  u.uA.value = tx;
+  u.uAspA.value = tx.userData.aspect;
+  u.uMix.value = relSt.last ? 0 : 1;
+  u.uHas.value = 1;
+  relSt.last = tx;
+  relSt.picked = mus.beats;
+}
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -5483,6 +5568,7 @@ const MODES = [
   { name: "devi", group: devMode.group, after: false, bloomStrength: 0.25, sym: false, calm: false },
   { name: "tribal", group: triMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
   { name: "fera", group: ferMode.group, after: false, bloomStrength: 0.14, sym: false, calm: true },
+  { name: "relevo", group: relMode.group, after: false, bloomStrength: 0.22, sym: false, calm: false, needs: "relevo" },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group, catMode.group, ireMode.group]) {
@@ -5621,7 +5707,7 @@ if (IS_TOUCH) {
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "l"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "l", "j"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -6366,6 +6452,22 @@ function animate() {
       } else {
         u.uFigIn.value = Math.min(1, u.uFigIn.value + 0.03);
       }
+    }
+    if (pm === relMode) {
+      const R = relSt;
+      if (u.uHas.value < 0.5) relPick();
+      if (u.uMix.value >= 1 && beat && mus.beats - R.picked >= 64) relPick();
+      u.uMix.value = Math.min(1, u.uMix.value + 0.004);
+      R.en += (bass * 0.6 + mid * 0.4 - R.en) * 0.05;
+      // kick: anel novo saindo do centro
+      if (beat) { R.k = 0.6 + bass * 0.4; R.ring = 0; }
+      R.k *= 0.94;
+      R.ring += 0.03;
+      R.morph += 0.016 * (0.4 + R.en * 1.2);
+      u.uEn.value = R.en;
+      u.uKs.value = R.k;
+      u.uRing.value = R.ring;
+      u.uMorph.value = R.morph;
     }
     if (pm === ferMode) {
       if (u.uHas.value < 0.5) ferPick();
