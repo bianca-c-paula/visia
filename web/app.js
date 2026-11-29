@@ -1567,6 +1567,7 @@ const WEDJAT = `
 const totMode = makePsy(`
   uniform float uBeatN; uniform float uTotSeed;
   uniform float uBuild; uniform float uSlide; uniform float uWave; uniform float uExpl;
+  uniform float uHeadSym; uniform float uHeadFlip;
   ${WEDJAT}
   float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float h1f(float x){ return fract(sin(x * 91.345) * 47453.5453); }
@@ -1714,19 +1715,42 @@ const totMode = makePsy(`
       float chak = step(abs(p.x), 0.012) * step(abs(sy), 0.3) * step(0.42, yn) * step(yn, 0.76);
       col = mix(col, uv3(yn * 2.0) * (0.4 + 2.0 * fft(yn * 0.5)), chak);
     }
-    // olho de Hórus central na cabeça: pisca, pupila dilata no grave, íris gira
+    // símbolo da cabeça: vira como uma placa e mostra outro (Hórus, estrela, lua, pirâmide)
     vec2 e = p - vec2(0.0, 0.36);
+    e.x /= max(0.04, uHeadFlip);
     e = (floor(e * 260.0) + 0.5) / 260.0;
-    float blink = pow(max(0.0, sin(uTime * 0.9)), 40.0);
-    float shown = step(0.8, uBuild);
-    vec4 wj = wedjat(e / 0.27, 1.0 - 0.95 * blink, 0.035 + uBass * 0.03, 0.024);
+    float shown = step(0.8, uBuild) * step(abs(e.x), 0.2);
     float plate = step(length(e * vec2(1.0, 1.25)), 0.135) * shown;
     col = mix(col, vec3(0.0), plate);
-    vec2 ip = e / 0.27 - vec2(0.0, 0.075);
-    vec3 iris = uv3(length(ip) * 9.0 + uTime * 0.1) * (0.7 + 0.5 * step(0.5, fract(atan(ip.y, ip.x) * 2.5 + uSpin)));
-    col += mix(vec3(1.0), uv3(0.1), 0.5) * wj.x * 1.2 * shown;
-    col = mix(col, iris, wj.y * shown);
-    col = mix(col, vec3(0.0), wj.z * shown);
+    vec2 sq = e / 0.27;
+    vec3 ink = mix(vec3(1.0), uv3(0.1), 0.5);
+    if (uHeadSym < 0.5) {
+      float blink = pow(max(0.0, sin(uTime * 0.9)), 40.0);
+      vec4 wj = wedjat(sq, 1.0 - 0.95 * blink, 0.035 + uBass * 0.03, 0.024);
+      vec2 ip = sq - vec2(0.0, 0.075);
+      vec3 iris = uv3(length(ip) * 9.0 + uTime * 0.1) * (0.7 + 0.5 * step(0.5, fract(atan(ip.y, ip.x) * 2.5 + uSpin)));
+      col += ink * wj.x * 1.2 * shown;
+      col = mix(col, iris, wj.y * shown);
+      col = mix(col, vec3(0.0), wj.z * shown);
+    } else if (uHeadSym < 1.5) {
+      // estrela de 8 pontas dentro de um anel, girando
+      float sr = length(sq), sa = atan(sq.y, sq.x) + uSpin * 0.3;
+      float f = 0.1 + 0.24 * pow(abs(cos(sa * 4.0)), 5.0) * (1.0 + uBass * 0.3);
+      col += ink * (step(sr, f) + step(abs(sr - 0.4), 0.022)) * 1.1 * shown;
+      col = mix(col, uv3(0.5), step(sr, 0.06) * shown);
+    } else if (uHeadSym < 2.5) {
+      // lua crescente com uma estrela
+      float moon = step(length(sq), 0.34) * step(0.3, length(sq - vec2(0.14, 0.06)));
+      col += ink * (moon + step(length(sq - vec2(0.2, 0.1)), 0.05 + uBeat * 0.03)) * 1.1 * shown;
+    } else {
+      // pirâmide com olho
+      float tri = max(abs(sq.x) * 0.866 + sq.y * 0.5, -sq.y - 0.2) - 0.2;
+      vec2 ey = sq - vec2(0.0, -0.04);
+      float lens = abs(ey.y) - 0.07 * (1.0 - pow(ey.x / 0.15, 2.0));
+      float eyeIn = step(lens, 0.0) * step(abs(ey.x), 0.15);
+      col += ink * (step(abs(tri), 0.022) + step(abs(lens), 0.018) * step(abs(ey.x), 0.16)) * 1.1 * shown;
+      col = mix(col, uv3(0.5), eyeIn * step(length(ey), 0.05 + uBass * 0.02) * shown);
+    }
     float tl = dot(col, vec3(0.299, 0.587, 0.114));
     col = max(mix(vec3(tl), col, 1.5), 0.0);
     col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.5);
@@ -1735,8 +1759,8 @@ const totMode = makePsy(`
 `);
 totMode.u.uBeatN = { value: 0 };
 totMode.u.uTotSeed = { value: 0 };
-Object.assign(totMode.u, { uBuild: { value: 0 }, uSlide: { value: 0 }, uWave: { value: 0 }, uExpl: { value: 0 } });
-const totSt = { build: 0, slide: 0, slideT: 0, wave: 0, sd: -1 };
+Object.assign(totMode.u, { uBuild: { value: 0 }, uSlide: { value: 0 }, uWave: { value: 0 }, uExpl: { value: 0 }, uHeadSym: { value: 0 }, uHeadFlip: { value: 1 } });
+const totSt = { build: 0, slide: 0, slideT: 0, wave: 0, sd: -1, flip: 0, sym: 0 };
 
 // ---------- modo: tarô psicodélico ----------
 // Arcanos Maiores como cenas surreais: figura recortada (estátuas/divindades do
@@ -2696,29 +2720,39 @@ const CHROME_ENV = `
     return c;
   }
 `;
-// sigilo: tribal cyber cromado. Estrela de espinhos de metal líquido, com membranas
-// entre eles; os espinhos crescem com o som, disparam no kick e a forma inteira
-// se refaz a cada 16 batidas. Fundo preto com traços de glitch.
+// sigilo: tribais cyber cromados. Quatro peças de metal líquido (cada uma com quatro
+// lâminas curvas) cruzam a tela, giram e, quando se encontram, se fundem e se
+// separam de novo. No kick todas são puxadas pro centro e colidem.
 const sigMode = makePsy(`
-  uniform vec4 uSp[14]; uniform float uTwist;
+  uniform vec4 uG[4]; uniform vec4 uSp[16]; uniform float uTwist;
   float hh(float x){ return fract(sin(x * 91.345) * 47453.5453); }
   float smin(float a, float b, float k){
     float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
     return mix(b, a, h) - k * h * (1.0 - h);
   }
   float map(vec3 p){
-    float lp = length(p);
-    if (lp > 2.6) return lp - 2.3;
-    // as lâminas curvam de leve, como tribal
-    p.xy = rot(lp * uTwist) * p.xy;
-    float d = lp - 0.2;
-    for (int i = 0; i < 14; i++) {
-      vec3 a = uSp[i].xyz;
-      float L = length(a);
-      vec3 n = a / L;
-      float h = clamp(dot(p, n) / L, 0.0, 1.0);
-      float r = uSp[i].w * (1.0 - h) * (1.0 - h * 0.35);
-      d = smin(d, length(p - n * h * L) - r, 0.17);
+    float d = 10.0;
+    for (int g = 0; g < 4; g++) {
+      vec3 q = p - uG[g].xyz;
+      float lq = length(q);
+      float dg;
+      if (lq > 1.9) {
+        dg = lq - 1.55;
+      } else {
+        // cada peça gira no próprio eixo; as lâminas curvam como tribal
+        q.xy = rot(uG[g].w + lq * uTwist * (g == 1 || g == 2 ? -1.0 : 1.0)) * q.xy;
+        dg = lq - 0.17;
+        for (int i = 0; i < 4; i++) {
+          vec3 a = uSp[g * 4 + i].xyz;
+          float L = length(a);
+          vec3 n = a / L;
+          float h = clamp(dot(q, n) / L, 0.0, 1.0);
+          float r = uSp[g * 4 + i].w * (1.0 - h) * (1.0 - h * 0.4);
+          dg = smin(dg, length(q - n * h * L) - r, 0.15);
+        }
+      }
+      // peças vizinhas se fundem: ponte de metal líquido
+      d = smin(d, dg, 0.42);
     }
     return d;
   }
@@ -2727,58 +2761,67 @@ const sigMode = makePsy(`
     vec2 e = vec2(0.003, 0.0);
     return normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
   }
+  float march(vec3 ro, vec3 rd, int steps){
+    float t = 0.0;
+    for (int i = 0; i < 64; i++) {
+      if (i >= steps) break;
+      float d = map(ro + rd * t);
+      if (d < 0.002) return t;
+      t += d * 0.85;
+      if (t > 11.0) break;
+    }
+    return -1.0;
+  }
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
     // fundo: traços horizontais de glitch, piscando no kick
     float row = floor(uv.y * 95.0);
     float hr = hh(row + floor(uTime * 2.5) * 7.0);
     float dash = step(0.88, hr) * step(fract(uv.x * (1.5 + hr * 5.0) + hr * 13.0), 0.18 + 0.3 * hh(row * 3.1));
-    vec3 col = uv3(0.1 + hr * 0.2) * dash * (0.18 + uBeat * 0.35);
-    vec3 ro = vec3(0.0, 0.0, -4.2 + uBeat * 0.2);
+    vec3 col = uv3(0.1 + hr * 0.2) * dash * (0.15 + uBeat * 0.3);
+    vec3 ro = vec3(0.0, 0.0, -5.6);
     vec3 rd = normalize(vec3(uv, 1.6));
-    mat2 ry = rot(sin(uTime * 0.21) * 0.5 + uSpin * 0.05);
-    mat2 rx = rot(sin(uTime * 0.17) * 0.3);
+    mat2 ry = rot(sin(uTime * 0.19) * 0.25);
     ro.xz = ry * ro.xz; rd.xz = ry * rd.xz;
-    ro.yz = rx * ro.yz; rd.yz = rx * rd.yz;
-    float t = 0.0;
-    float hit = 0.0;
-    for (int i = 0; i < 64; i++) {
-      float d = map(ro + rd * t);
-      if (d < 0.0018) { hit = 1.0; break; }
-      t += d * 0.8;
-      if (t > 8.0) break;
-    }
-    if (hit > 0.5) {
+    float t = march(ro, rd, 64);
+    if (t > 0.0) {
       vec3 p = ro + rd * t;
       vec3 n = nrm(p);
       vec3 r = reflect(rd, n);
-      float fres = pow(1.0 - max(0.0, dot(-rd, n)), 3.0);
-      float ao = clamp(map(p + n * 0.2) / 0.2, 0.0, 1.0);
-      // metal escuro e espelhado, com a cor da paleta escorrendo nos reflexos
       vec3 refl = env(r);
-      // mais contraste: espelho escuro com brilhos estourados
-      refl = refl * refl * 0.75;
-      refl = mix(refl, refl * uv3(0.12 + r.y * 0.2) * 2.4, 0.3);
-      col = refl * (0.4 + 0.6 * ao) + uv3(0.2) * fres * fres * 0.45;
+      // as peças se espelham umas nas outras
+      float t2 = march(p + n * 0.03, r, 20);
+      if (t2 > 0.0) refl = env(reflect(r, nrm(p + n * 0.03 + r * t2))) * 0.75;
+      float ao = clamp(map(p + n * 0.25) / 0.25, 0.0, 1.0);
+      float fres = pow(1.0 - max(0.0, dot(-rd, n)), 4.0);
+      // cromo de verdade: reflete quase tudo; a cor da paleta só lambe as bordas
+      col = refl * (0.9 + 0.1 * fres) * (0.5 + 0.5 * ao) + uv3(0.2) * fres * 0.3;
     }
     col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.3);
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-sigMode.u.uSp = { value: Array.from({ length: 14 }, () => new THREE.Vector4(1, 0, 0, 0.1)) };
-sigMode.u.uTwist = { value: 0.25 };
-const sigSt = { spikes: [], kick: 0 };
-function sigNew() {
-  // 14 direções espalhadas, achatadas no plano da tela (lê como estrela); umas longas, outras curtas
-  sigSt.spikes = Array.from({ length: 14 }, (_, i) => {
-    const a = (i / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
-    const z = (Math.random() - 0.5) * 0.9;
-    const dir = new THREE.Vector3(Math.cos(a), Math.sin(a), z).normalize();
-    const long = Math.random() < 0.4;
-    return { dir, len: long ? 1.5 + Math.random() * 0.7 : 0.6 + Math.random() * 0.6, rad: long ? 0.17 : 0.13 + Math.random() * 0.08, cur: null };
-  });
+sigMode.u.uG = { value: Array.from({ length: 4 }, () => new THREE.Vector4()) };
+sigMode.u.uSp = { value: Array.from({ length: 16 }, () => new THREE.Vector4(1, 0, 0, 0.1)) };
+sigMode.u.uTwist = { value: 0.3 };
+const sigSt = { pieces: [], kick: 0, clock: 0 };
+function sigPiece() {
+  // uma peça: 4 lâminas quase no plano da tela, uma ou duas compridas
+  const base = Math.random() * Math.PI * 2;
+  return {
+    spikes: Array.from({ length: 4 }, (_, i) => {
+      const a = base + (i / 4) * Math.PI * 2 + (Math.random() - 0.5) * 0.7;
+      const dir = new THREE.Vector3(Math.cos(a), Math.sin(a), (Math.random() - 0.5) * 0.5).normalize();
+      const long = i < 2 && Math.random() < 0.75;
+      return { dir, len: long ? 1.1 + Math.random() * 0.45 : 0.5 + Math.random() * 0.4, rad: long ? 0.15 : 0.12 + Math.random() * 0.05 };
+    }),
+    // órbita própria: frequências e fases diferentes fazem as peças se cruzarem
+    fx: 0.5 + Math.random() * 0.5, fy: 0.4 + Math.random() * 0.5, fz: 0.3 + Math.random() * 0.4,
+    px: Math.random() * 6.28, py: Math.random() * 6.28, pz: Math.random() * 6.28,
+    spin: (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.35), rot: Math.random() * 6.28,
+  };
 }
-sigNew();
+sigSt.pieces = Array.from({ length: 4 }, sigPiece);
 // cromo: metal líquido espelhado (techno). Cinco gotas de cromo se fundem e se
 // separam; o que colore é o reflexo: tubos de neon e um estrobo que bate no kick.
 const croMode = makePsy(`
@@ -2907,7 +2950,32 @@ const oraMode = makePsy(`
     vec2 B = toScr(uBaseP) - vec2(0.0, 0.05);
     float bxL = toScr(vec2(uBoxX.x, 0.5)).x - 0.03;
     float bxR = toScr(vec2(uBoxX.y, 0.5)).x + 0.03;
-    vec3 col = vec3(0.7) * step(0.9978, oh(floor(uv * 230.0)));
+    // fundo punk: colagem de xerox que se recorta de novo a cada batida
+    vec3 col = vec3(0.0);
+    float bn = uBeatN;
+    // faixas rasgadas: blocos horizontais que deslizam, em preto e branco sujo
+    float strip = floor(uv.y * 7.0 + ohf(bn) * 3.0);
+    float sh = ohf(strip * 3.7 + floor(bn / 2.0));
+    vec2 su = uv + vec2((sh - 0.5) * 0.6, 0.0);
+    float grain = oh(floor(su * 260.0) + bn);
+    // retícula grossa em diagonal (ponto de jornal ampliado)
+    vec2 hg2 = rot(0.6) * su * 26.0;
+    float dots = step(length(fract(hg2) - 0.5), 0.12 + 0.3 * (0.5 + 0.5 * sin(su.x * 3.0 + su.y * 2.0 + sh * 6.0)));
+    col += vec3(0.085) * dots * step(0.45, sh);
+    // código de barras e blocos de tinta
+    float bars = step(0.5, oh(vec2(floor(su.x * 60.0), strip))) * step(0.78, sh);
+    col += vec3(0.2) * bars * step(fract(uv.y * 7.0 + ohf(bn) * 3.0), 0.4);
+    col += uv3(0.1) * step(0.9, ohf(strip * 9.1 + bn)) * 0.3;
+    // fita de perigo em diagonal, nos cantos
+    float tape = abs(uv.x * 0.6 + uv.y - 0.62 * (ohf(floor(bn / 4.0)) > 0.5 ? 1.0 : -1.0));
+    float hz = step(tape, 0.045) * step(0.5, fract((uv.x - uv.y) * 9.0 - uTime * 0.4));
+    col = mix(col, uv3(0.3) * (0.55 + uBeat * 0.5), hz);
+    // cruzes de registro e granulado de fotocópia
+    vec2 cg = fract(uv * 3.0 + 0.5) - 0.5;
+    col += vec3(0.35) * step(min(abs(cg.x), abs(cg.y)), 0.004) * step(max(abs(cg.x), abs(cg.y)), 0.05);
+    col *= 0.7 + 0.5 * grain;
+    // abre espaço escuro atrás da figura, pra ela continuar sendo o foco
+    col *= smoothstep(0.2, 0.85, length((uv - vec2(0.0, 0.02)) * vec2(1.15, 0.75)));
     // onde o scanner acabou de passar, a imagem escorre
     vec2 fp = p;
     float cx = floor(p.x * 170.0);
@@ -3085,7 +3153,7 @@ const MODES = [
   { name: "hórus", group: horMode.group, after: false, bloomStrength: 0.2, sym: false, calm: false },
   { name: "cosmos", group: cosMode.group, after: false, bloomStrength: 0.35, sym: true, calm: true },
   { name: "cromo", group: croMode.group, after: false, bloomStrength: 0.15, sym: false, calm: false },
-  { name: "sigilo", group: sigMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
+  { name: "sigilo", group: sigMode.group, after: false, bloomStrength: 0.14, sym: false, calm: false },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup]) {
@@ -3753,22 +3821,36 @@ function animate() {
     if (pm === sigMode) {
       const S = sigSt;
       if (beat) {
-        S.kick = 0.25 + bass * 0.4;
-        if (mus.beats % 16 === 0) sigNew();
+        S.kick = 0.35 + bass * 0.45;
+        // a cada 8 batidas uma das peças troca de forma
+        if (mus.beats % 8 === 0) {
+          const k = (mus.beats / 8) % 4;
+          Object.assign(S.pieces[k], { spikes: sigPiece().spikes });
+        }
       }
-      if (mus.state === "drop" && t - mus.dropT < 0.02) sigNew();
-      S.kick *= 0.88;
-      S.spikes.forEach((sp, i) => {
-        // cada espinho ouve uma faixa do som; o kick empurra todos pra fora
-        const amp = freq[4 + i * 7] / 255;
-        const len = sp.len * (0.7 + amp * 0.55) + S.kick * (0.3 + (i % 3) * 0.2);
-        const v = u.uSp.value[i];
-        v.x += (sp.dir.x * len - v.x) * 0.12;
-        v.y += (sp.dir.y * len - v.y) * 0.12;
-        v.z += (sp.dir.z * len - v.z) * 0.12;
-        v.w += (sp.rad * (0.85 + bass * 0.3) - v.w) * 0.12;
+      S.kick *= 0.9;
+      // o relógio das órbitas anda com a música
+      S.clock += 0.016 * (0.35 + bass * 0.9 + mid * 0.4);
+      S.pieces.forEach((pc, g) => {
+        // no kick todas são puxadas pro centro: colidem, fundem e soltam
+        const spread = 1 - S.kick * 0.75;
+        const G = u.uG.value[g];
+        G.x = Math.sin(S.clock * pc.fx + pc.px) * 2.5 * spread;
+        G.y = Math.sin(S.clock * pc.fy + pc.py) * 1.25 * spread;
+        G.z = Math.sin(S.clock * pc.fz + pc.pz) * 0.7;
+        pc.rot += pc.spin * 0.016 * (0.6 + mid * 2 + S.kick * 4);
+        G.w = pc.rot;
+        pc.spikes.forEach((sp, i) => {
+          const amp = freq[4 + (g * 4 + i) * 6] / 255;
+          const len = sp.len * (0.75 + amp * 0.5) + S.kick * 0.25;
+          const v = u.uSp.value[g * 4 + i];
+          v.x += (sp.dir.x * len - v.x) * 0.1;
+          v.y += (sp.dir.y * len - v.y) * 0.1;
+          v.z += (sp.dir.z * len - v.z) * 0.1;
+          v.w += (sp.rad * (0.9 + bass * 0.25) - v.w) * 0.1;
+        });
       });
-      u.uTwist.value = 0.22 + Math.sin(t * 0.3) * 0.18 + mid * 0.1;
+      u.uTwist.value = 0.32 + Math.sin(t * 0.3) * 0.15 + mid * 0.1;
     }
     if (pm === cosMode) {
       // a forma do fractal muda a cada 16 batidas (de leve: muda tudo com pouco)
@@ -3805,6 +3887,8 @@ function animate() {
         u.uBeatN.value = mus.beats % 4096;
         T.slideT += 1;
         T.wave = -0.1;
+        // a cada 8 batidas a cabeça vira e mostra outro símbolo
+        if (mus.beats % 8 === 0 && T.flip === 0) T.flip = 0.001;
       }
       // no drop nasce outro totem e os blocos se afastam
       if (mus.state === "drop" && t - mus.dropT < 0.02) {
@@ -3812,6 +3896,19 @@ function animate() {
         u.uExpl.value = 1;
       }
       u.uExpl.value *= 0.95;
+      if (T.flip > 0) {
+        const before = T.flip;
+        T.flip = Math.min(1, T.flip + 0.016 / (per * 0.8));
+        if (before < 0.5 && T.flip >= 0.5) {
+          T.sym = (T.sym + 1 + Math.floor(Math.random() * 3)) % 4;
+          u.uHeadSym.value = T.sym;
+        }
+        u.uHeadFlip.value = Math.abs(Math.cos(T.flip * Math.PI));
+        if (T.flip >= 1) {
+          T.flip = 0;
+          u.uHeadFlip.value = 1;
+        }
+      }
       // totem novo se monta em ~3 batidas; desmonta na última batida antes de trocar
       const sd = u.uSeed.value + u.uTotSeed.value;
       if (sd !== T.sd) {
