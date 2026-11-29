@@ -3352,23 +3352,24 @@ const omMode = makePsy(`
     ch += 0.55 * sin(r * (11.0 + uCh.x * 2.5) - uTravel * 0.7) * exp(-r * 1.1) * (0.5 + uBass * 1.2);
     float ach = abs(ch);
     // física da placa: a areia só fica onde a placa não vibra (as linhas), em montes
-    // estreitos. No kick ela salta pra fora da linha e volta a assentar em seguida
-    float w = 0.055 + 0.11 * uBeat + 0.03 * uBass;
+    // estreitos. Os grãos vivem nas coordenadas da própria vibração, então andam
+    // todos juntos quando a figura muda; no kick o monte inteiro alarga e volta
+    float ch2 = sin(uCh.x * PI * c.x) * sin(uCh.y * PI * c.y) + sin(uCh.y * PI * c.x) * sin(uCh.x * PI * c.y);
+    float w = 0.06 + 0.1 * uBeat + 0.03 * uBass;
     float pile = exp(-(ach * ach) / (w * w));
-    float dens = pile * (0.95 - 0.35 * uBeat);
-    // grão assentado fica parado; só dança enquanto o kick sacode
-    float tick = uBeat > 0.25 ? floor(uTime * 20.0) : 0.0;
-    float g1 = oh2(floor(uv * 560.0) + tick * 3.7);
-    float g2 = oh2(floor(uv * 270.0) + 31.0 + tick * 1.3);
-    float grain = (step(g1, dens) * (0.45 + 0.55 * oh2(floor(uv * 560.0) + 9.0)) + step(g2, dens * 0.6) * 0.5) * (0.6 + 0.6 * pile);
+    vec2 gq = vec2(ch, ch2) * 34.0;
+    vec2 gid = floor(gq);
+    vec2 gf = fract(gq) - 0.5;
+    float gh = oh2(gid);
+    float grain = smoothstep(0.5, 0.15, length(gf)) * step(gh, pile * 1.1) * (0.5 + 0.5 * oh2(gid + 9.0)) * (0.5 + 0.7 * pile);
+    grain += pile * pile * 0.35;
     vec3 sandC = mix(vec3(1.0, 0.82, 0.55), uv3(0.55 + r * 0.25), 0.5);
-    vec3 col = sandC * grain * (0.3 + uMid * 0.4 + uBeat * 0.15);
-    // ecos do Om: o contorno se repete pra fora, desenhado em areia
+    vec3 col = sandC * grain * (0.35 + uMid * 0.4 + uBeat * 0.15);
+    // ecos do Om: o contorno se repete pra fora, em linha fina
     for (int k = 0; k < 4; k++) {
       float ph = fract(uTravel * 0.045 + float(k) * 0.25);
       float v = om(uv / (1.0 + ph * 1.7));
-      float line = smoothstep(0.16, 0.0, abs(v - 0.5)) * (1.0 - ph) * (1.0 - ph);
-      col += mix(vec3(1.0, 0.85, 0.6), uv3(0.05 + float(k) * 0.2), 0.6) * step(g1, line * 1.4) * 0.8;
+      col += uv3(0.05 + float(k) * 0.2) * smoothstep(0.1, 0.0, abs(v - 0.5)) * (1.0 - ph) * (1.0 - ph) * 0.4;
     }
     // o Om: ouro com brilho correndo, contorno claro e halo
     vec2 op = uv / (1.0 + uBass * 0.05 + uBeat * 0.02);
@@ -3412,23 +3413,28 @@ const ankMode = makePsy(`
   // uma camada da multidão: cada ankh é um indivíduo, com cor, tamanho, balanço,
   // coração e tempo de vida próprios (nasce, vive, some, e outro nasce no lugar)
   vec3 crowd(vec2 uv, float scale, float seed){
-    // fileiras em perspectiva: cada fileira 20% menor que a da frente, até o horizonte
+    // fileiras em perspectiva, marchando pra frente: cada fileira 20% menor que a da frente
     float v = clamp(uv.y + 0.5, 0.0, 0.9995);
-    float k = min(floor(log(1.0 - v) / log(0.8)), 20.0);
-    float rk = pow(0.8, k);
+    float ph = uTravel * 0.02;
+    float k = min(floor(log(1.0 - v) / log(0.8) + ph), floor(ph) + 20.0);
+    float kd = k - ph;
+    float rk = pow(0.8, kd);
     float hk = 0.2 * rk;
     float gx = uv.x / hk + mod(k, 2.0) * 0.5;
     vec2 id = vec2(floor(gx), k);
     vec2 l = vec2(fract(gx) - 0.5, (v - (1.0 - rk)) / hk - 0.5);
-    float far = exp(-k * 0.11);
+    float far = exp(-max(kd, 0.0) * 0.11) * smoothstep(-1.0, -0.3, kd);
     float h = ah(id + seed), h2 = ah(id + seed + 7.3), h3 = ah(id + seed + 19.1);
     float life = smoothstep(0.0, 0.25, sin(PI * fract(h3 + uTime * 0.02 * (0.5 + h2))));
     float sz = 0.78 + 0.3 * h2;
     // coração: cada um bate no seu ritmo; na unidade, todos batem juntos no kick
     float own = pow(max(0.0, sin(uTime * (2.0 + h * 2.5) + h3 * 6.28)), 6.0);
     float heart = mix(own, uBeat, uUnity);
+    // cada um pula no kick, do seu jeito, e balança o corpo no passo
+    l.y -= uBeat * (0.05 + 0.09 * h);
+    l = rot((h - 0.5) * 0.5 * uBeat + 0.07 * sin(uTravel * 0.5 + h3 * 6.28)) * l;
     float d = sdAnkh(l * 1.25 / sz + vec2(0.0, 0.03)).x * sz / 1.25;
-    float px = fwidth(l.y);
+    float px = fwidth(v) / hk;
     float fill = smoothstep(px, -px, d);
     // sólido: relevo e luz de cima, como metal fundido
     vec2 gr = vec2(dFdx(d), dFdy(d));
@@ -3484,6 +3490,177 @@ const ankMode = makePsy(`
 `);
 
 ankMode.u.uUnity = { value: 0 };
+
+// teia (dark): quase tudo preto. Uma teia enorme que treme com o grave; impulsos
+// correm pelos fios como nervos e, no centro, uma criatura de espinhos respira.
+const teiMode = makePsy(`
+  float th(float x){ return fract(sin(x * 127.1) * 43758.5453); }
+  float th2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float tn(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(th2(i), th2(i + vec2(1, 0)), f.x), mix(th2(i + vec2(0, 1)), th2(i + vec2(1, 1)), f.x), f.y);
+  }
+  // uma teia: raios irregulares e voltas que cedem entre um raio e outro
+  vec3 web(vec2 p, float N, float seed, float gain){
+    float r = length(p), a = atan(p.y, p.x);
+    // o fio treme: o grave sacode, o kick manda uma onda do centro pra fora
+    r += 0.006 * uBass * sin(a * 7.0 + uTime * 9.0) * r;
+    r += uRippleA * 0.012 * sin((r - uRipple * 0.07) * 60.0) * exp(-abs(r - uRipple * 0.07) * 8.0);
+    float af = a / (2.0 * PI) * N + seed;
+    float si = floor(af), sf = fract(af) - 0.5;
+    float hs = th(si + seed * 7.0);
+    float px = 1.5 / uRes.y;
+    float dS = abs(sf) * (2.0 * PI / N) * r;
+    float spoke = smoothstep(px * 1.6, 0.0, dS);
+    float rr = r * (1.0 + 0.55 * (0.25 - sf * sf));
+    float q = log(max(rr, 0.02)) * 6.5 + hs * 0.25;
+    float ri = floor(q + 0.5);
+    float dR = abs(fract(q + 0.5) - 0.5) / 6.5 * rr;
+    float ring = smoothstep(px * 1.3, 0.0, dR) * step(0.06, r);
+    // gotas de orvalho nas voltas, piscando com os agudos
+    float bead = ring * pow(max(0.0, sin(sf * 44.0 + ri * 2.0)), 20.0);
+    // impulsos nervosos correndo pelos raios
+    float pp = fract(uTravel * 0.05 * (0.5 + hs) + hs * 3.0) * 1.5;
+    float nerve = exp(-abs(r - pp) * 26.0) * smoothstep(px * 5.0, 0.0, dS);
+    // cada volta acende com uma faixa do som
+    float band = fft(fract(ri * 0.137 + seed) * 0.6 + 0.02);
+    vec3 c = vec3(0.32, 0.38, 0.34) * (spoke + ring) * 0.09;
+    c += uv3(0.3 + ri * 0.05) * ring * band * band * 1.3;
+    c += vec3(0.9, 1.0, 0.95) * bead * (0.04 + uHigh * 1.4);
+    c += mix(vec3(0.6, 1.0, 0.2), uv3(0.15 + hs * 0.2), 0.5) * nerve * 1.7;
+    c += vec3(1.0, 0.12, 0.08) * (spoke + ring) * exp(-abs(r - uRipple * 0.07) * 10.0) * uRippleA * 1.2;
+    return c * gain;
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    float r = length(uv), a = atan(uv.y, uv.x);
+    // névoa escura que se mexe devagar
+    float fog = tn(uv * 2.2 + vec2(uTime * 0.04, -uTime * 0.03)) * tn(uv * 5.0 - uTime * 0.05);
+    vec3 col = mix(vec3(0.05, 0.0, 0.07), uv3(0.6) * 0.12, 0.4) * fog * (0.5 + uBass * 0.9);
+    // teia do fundo, maior e fora de foco, e a teia principal
+    col += web(rot(0.4 + uSpin * 0.01) * (uv * 0.55 + vec2(0.25, -0.1)), 11.0, 3.0, 0.35);
+    col += web(rot(sin(uTime * 0.11) * 0.06) * uv, 17.0, 0.0, 1.0);
+    // a criatura: espinhos que crescem com o grave, preta, contorno em brasa
+    float spin = uSpin * 0.05;
+    float sp = pow(0.5 + 0.5 * cos(a * 9.0 + spin), 7.0) + 0.5 * pow(0.5 + 0.5 * cos(a * 5.0 - spin * 1.7 + 1.0), 12.0);
+    float rad = 0.07 + sp * (0.1 + uBass * 0.12 + uBeat * 0.04);
+    float d = r - rad;
+    col *= smoothstep(-0.004, 0.012, d);
+    col += vec3(1.0, 0.1, 0.06) * exp(-abs(d) * 90.0) * (0.5 + uBeat * 0.9);
+    col += vec3(1.0, 0.1, 0.06) * exp(-max(d, 0.0) * 9.0) * 0.1 * (0.4 + uBass);
+    // dois olhos em fenda, que abrem no kick
+    vec2 e = vec2(abs(uv.x) - 0.024, uv.y - 0.004);
+    float eye = length(e / vec2(0.009, 0.004 + 0.015 * uBeat)) - 1.0;
+    col += mix(vec3(1.0, 0.15, 0.05), vec3(0.7, 1.0, 0.2), uBeat) * smoothstep(0.3, -0.3, eye) * (0.5 + uBeat);
+    col *= 1.0 - 0.45 * r * r;
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.3);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+
+// micélio (forest): floresta à noite. Troncos em silhueta contra a névoa, cogumelos
+// que brilham cada um com uma faixa do som, a rede de micélio acendendo pelo chão
+// e vagalumes nos agudos.
+const micMode = makePsy(`
+  float mh(float x){ return fract(sin(x * 127.1) * 43758.5453); }
+  vec2 mh2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+  float mn(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mh2(i).x, mh2(i + vec2(1, 0)).x, f.x), mix(mh2(i + vec2(0, 1)).x, mh2(i + vec2(1, 1)).x, f.x), f.y);
+  }
+  // distância até a borda da célula (os fios do micélio)
+  vec2 vor(vec2 g){
+    vec2 gi = floor(g), gf = fract(g);
+    float d1 = 9.0, d2 = 9.0, id = 0.0;
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 o = vec2(float(x), float(y));
+      vec2 rr = o + mh2(gi + o) - gf;
+      float d = dot(rr, rr);
+      if (d < d1) { d2 = d1; d1 = d; id = mh2(gi + o + 3.0).x; } else if (d < d2) d2 = d;
+    }
+    return vec2(sqrt(d2) - sqrt(d1), id);
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    float hz = -0.1;
+    // névoa da mata, com uma luz fria entre as árvores
+    float fog = mn(uv * vec2(1.5, 3.0) + vec2(uTime * 0.03, 0.0)) * 0.6 + mn(uv * 4.0 - vec2(uTime * 0.02, uTime * 0.01)) * 0.4;
+    vec3 col = mix(vec3(0.0, 0.04, 0.035), uv3(0.45) * 0.3, fog * fog * 0.7) * (0.2 + fog * 0.6 + uBass * 0.25) * smoothstep(-0.2, 0.5, uv.y + fog * 0.3);
+    col += uv3(0.4) * exp(-length((uv - vec2(0.0, 0.22)) * vec2(0.8, 1.6)) * 2.6) * (0.16 + uBass * 0.22);
+    // troncos retorcidos, em três distâncias
+    for (int i = 0; i < 15; i++) {
+      float fi = float(i);
+      float depth = mod(fi, 3.0);
+      float cx = (mh(fi + 2.0) - 0.5) * 2.1;
+      float w = 0.018 + 0.03 * depth + 0.02 * mh(fi + 9.0);
+      float x = uv.x - cx - (0.03 + 0.02 * depth) * sin(uv.y * (3.0 + mh(fi) * 3.0) + fi * 2.0) - 0.004 * sin(uTime * 0.6 + fi) * (uv.y + 0.5);
+      float base = hz - 0.03 - 0.07 * depth;
+      float flare = 0.03 * depth * exp(-(uv.y - base) * 14.0);
+      float m = smoothstep(w + flare, w + flare - 0.006, abs(x)) * step(base, uv.y);
+      col = mix(col, vec3(0.0, 0.012, 0.01) * (1.0 + depth), m * (0.75 + 0.1 * depth));
+    }
+    // o chão: rede de micélio em perspectiva, acendendo com o som
+    if (uv.y < hz) {
+      float dz = 1.0 / (hz - uv.y);
+      vec2 g = vec2(uv.x * dz, dz + uTravel * 0.012) * 1.4;
+      vec2 v1 = vor(g);
+      vec2 v2 = vor(g * 2.3 + 5.0);
+      float fade = exp(-dz * 0.085);
+      float wd = 0.012 + 0.003 * dz;
+      float l1 = smoothstep(wd, 0.0, v1.x), l2 = smoothstep(wd * 1.4, 0.0, v2.x) * 0.45;
+      // pulsos correndo pela rede, e a onda do kick saindo da frente pro fundo
+      float pulse = 0.5 + 0.5 * sin(v1.y * 40.0 + dz * 1.5 - uTravel * 0.25);
+      float wave = exp(-abs(dz - 1.5 - uRipple * 0.9) * 0.9) * uRippleA;
+      vec3 mc = mix(uv3(0.35 + v1.y * 0.25), vec3(0.6, 1.0, 0.85), 0.35);
+      vec3 floorC = vec3(0.0, 0.02, 0.015) + mc * (l1 + l2) * (0.03 + pow(pulse, 4.0) * 0.6 * (0.4 + uMid * 1.4) + fft(v1.y * 0.5 + 0.02) * 0.9 + wave * 1.5);
+      col = mix(col, floorC, smoothstep(hz, hz - 0.02, uv.y)) * mix(1.0, fade + 0.05, smoothstep(hz, hz - 0.02, uv.y));
+    }
+    // cogumelos: do fundo pra frente, cada um com cor e faixa de som próprias
+    for (int i = 0; i < 8; i++) {
+      float fi = float(i);
+      float s = 0.07 + fi * 0.034;
+      vec2 base = vec2((mh(fi * 3.7 + 1.0) - 0.5) * 1.55, hz - 0.03 - fi * 0.047);
+      float amp = fft(mh(fi + 4.0) * 0.5 + 0.02);
+      float breath = 1.0 + 0.06 * sin(uTime * (0.8 + mh(fi) * 0.8) + fi) + uBeat * 0.05;
+      vec2 q = (uv - base) / s;
+      q.x += 0.05 * sin(q.y * 3.0 + fi);
+      vec3 gc = uv3(0.12 + mh(fi + 7.0) * 0.75);
+      float glow = 0.35 + amp * 1.5 + uBeat * 0.2;
+      // caule
+      float st = abs(q.x) - (0.035 + 0.02 * (1.0 - clamp(q.y / 0.55, 0.0, 1.0)));
+      float stem = smoothstep(0.01, 0.0, st) * step(0.0, q.y) * step(q.y, 0.56);
+      // chapéu: cúpula, com a saia de lamelas embaixo
+      vec2 c = (q - vec2(0.0, 0.5)) / breath;
+      float dome = length(c / vec2(0.33, 0.26)) - 1.0;
+      float cap = smoothstep(0.03, 0.0, dome) * step(-0.03, c.y);
+      float gill = smoothstep(0.02, 0.0, abs(c.x) - 0.3) * smoothstep(-0.1, -0.03, c.y) * step(c.y, -0.03);
+      vec2 sg = c * vec2(9.0, 11.0) + fi;
+      float spots = smoothstep(0.34, 0.2, length(fract(sg) - 0.5)) * step(0.55, mh2(floor(sg)).x) * smoothstep(-0.12, -0.45, dome);
+      float rim = smoothstep(-0.35, 0.0, dome);
+      // halo de luz em volta do chapéu
+      col += gc * exp(-max(dome, 0.0) * 3.2) * step(-0.2, c.y) * 0.16 * glow * (1.0 - cap);
+      col = mix(col, vec3(0.75, 0.9, 0.8) * (0.18 + 0.35 * glow) * (0.6 + 0.4 * smoothstep(0.0, 0.5, q.y)), stem);
+      col = mix(col, gc * glow * (0.5 + 0.5 * pow(abs(sin(c.x * 60.0)), 0.6)), gill * 0.9);
+      float top = smoothstep(-0.05, 0.25, c.y);
+      vec3 capC = gc * (0.22 + 0.5 * top + 0.7 * rim * rim) * glow + vec3(1.0, 0.97, 0.9) * spots * (0.3 + 0.4 * glow);
+      capC += vec3(1.0) * exp(-dot(c - vec2(-0.1, 0.14), c - vec2(-0.1, 0.14)) * 90.0) * 0.25;
+      col = mix(col, capC, cap);
+    }
+    // vagalumes e esporos subindo, com os agudos
+    for (int k = 0; k < 2; k++) {
+      float sc = 9.0 + float(k) * 7.0;
+      vec2 g = uv * sc + vec2(sin(uTime * 0.2 + float(k)) * 0.4, -uTime * (0.12 + 0.1 * float(k)));
+      vec2 id = floor(g);
+      vec2 o = mh2(id + float(k) * 11.0);
+      vec2 f = fract(g) - 0.2 - 0.6 * o;
+      float blink = pow(max(0.0, sin(uTime * (1.0 + o.x * 2.0) + o.y * 6.28)), 4.0);
+      col += mix(vec3(0.9, 1.0, 0.45), uv3(0.2), 0.3) * exp(-dot(f, f) * 700.0) * step(0.72, o.x) * blink * (0.25 + uHigh * 2.2);
+    }
+    col *= 1.0 - 0.35 * dot(uv, uv);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.35);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -3758,6 +3935,8 @@ const MODES = [
   { name: "kali", group: kalMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
   { name: "om", group: omMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
   { name: "ankh", group: ankMode.group, after: false, bloomStrength: 0.3, sym: false, calm: true },
+  { name: "teia", group: teiMode.group, after: false, bloomStrength: 0.35, sym: false, calm: false },
+  { name: "micélio", group: micMode.group, after: false, bloomStrength: 0.4, sym: false, calm: true },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group]) {
@@ -3814,7 +3993,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -4706,7 +4885,7 @@ function animate() {
       chip("A", "telas auto", autoTiles) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;

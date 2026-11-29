@@ -57,7 +57,7 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 | `H` | esconde/mostra o painel de comandos |
 | `Q` | sair |
 
-**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · oráculo · totem · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · ankh
+**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · oráculo · totem · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · ankh · teia · micélio
 
 ### Suas imagens no tarô
 
