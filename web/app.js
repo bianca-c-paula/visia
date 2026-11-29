@@ -3303,6 +3303,14 @@ const kalMode = makePsy(`
     return mix(mix(kh2(i).x, kh2(i + vec2(1, 0)).x, f.x), mix(kh2(i + vec2(0, 1)).x, kh2(i + vec2(1, 1)).x, f.x), f.y);
   }
   float kfbm(vec2 p){ return kn(p) * 0.5 + kn(p * 2.03 + 11.0) * 0.25 + kn(p * 4.1 + 23.0) * 0.125 + kn(p * 8.3 + 37.0) * 0.0625; }
+  // fogo de tatuagem japonesa: vermelho chapado, sombra na borda, contorno preto
+  vec3 irezumi(vec3 base, float d, float px){
+    if (d < -px * 3.0) return base;
+    vec3 red = mix(vec3(0.55, 0.02, 0.03), vec3(0.95, 0.1, 0.06), smoothstep(0.0, 0.16, d));
+    red = mix(red, vec3(1.0, 0.32, 0.12), smoothstep(0.3, 0.55, d) * 0.6);
+    vec3 c = mix(base, red, smoothstep(0.0, px, d));
+    return mix(c, vec3(0.02, 0.0, 0.0), smoothstep(px * 3.0, px, abs(d)));
+  }
   // cor de chama: do vermelho escuro ao amarelo quase branco no miolo
   vec3 flame(float x){ x = clamp(x, 0.0, 1.0); return vec3(min(1.0, x * 1.9), x * x * 0.62, pow(x, 7.0) * 0.12); }
   // a litografia, com as cores acordadas; pros lados ela se repete espelhada
@@ -3343,6 +3351,7 @@ const kalMode = makePsy(`
     float f = fract(uZoom);
     f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     vec3 col = vec3(0.0);
+    float fireD = -1.0, firePx = 0.01, fireGate = 0.0;
     float s0 = pow(3.0, f);
     if (uFace < 0.5) {
       // versão original: quatro cópias aninhadas, janela dentro de janela
@@ -3380,14 +3389,23 @@ const kalMode = makePsy(`
         float dd = length((p - uPiv) * vec2(1.2, 1.0));
         float al = smoothstep(rad, rad * 0.72, dd) * born;
         col = mix(col, pic((p - uPiv) / s1 + uPiv), al);
-        // aro de fogo: línguas saindo do arco pra fora, girando em volta dele
+        // arco de fogo desenhado, de tatuagem japonesa: línguas pontudas que se curvam
+        // pro lado enquanto sobem. Só guarda a forma aqui; a tinta vai no fim, por cima de tudo
         vec2 dv = (p - uPiv) * vec2(1.2, 1.0);
         float ang = atan(dv.y, dv.x);
-        float outw = (dd - rad * 0.86) / max(rad, 0.02);
-        float tong = kfbm(vec2(ang * 5.0 + uTime * 0.6, outw * 3.5 - uTime * 2.6)) * 0.65 + kfbm(vec2(ang * 13.0 - uTime * 0.9, outw * 8.0 - uTime * 4.2)) * 0.35;
-        float fr = tong - max(outw, 0.0) * 1.9 - max(-outw, 0.0) * 7.0 - 0.1;
-        float fxr = smoothstep(0.0, 0.3, fr) * born * (1.0 - smoothstep(0.93, 1.0, f));
-        col = col * (1.0 - fxr * 0.9) + flame(fxr * (0.8 + uBeat * 0.2));
+        float outw = (dd - rad * 0.92) / max(rad, 0.02);
+        float sw = ang * 9.0 + outw * 3.2 + sin(outw * 6.0 - uTime * 1.4) * 0.45 - uTime * 0.3;
+        float w = 0.5 + 0.5 * sin(sw);
+        float tid = floor(sw / (2.0 * PI));
+        float lick = 0.5 + 0.28 * sin(uTime * 2.3 + tid * 2.4) + 0.18 * sin(tid * 7.1) + uBeat * 0.18;
+        // altura da chama nesse ângulo: alta no meio da língua, zero entre elas
+        float H = lick * (0.12 + 0.88 * pow(w, 2.2));
+        // segunda fileira, menor e defasada, pra encher o arco
+        float w2 = 0.5 + 0.5 * sin(sw * 1.0 + 3.3 + outw * 1.5);
+        H = max(H, lick * 0.55 * pow(w2, 3.0));
+        fireD = H - max(outw, 0.0) - max(-outw, 0.0) * 6.0;
+        firePx = 0.01 / max(rad, 0.05);
+        fireGate = born * (1.0 - smoothstep(0.93, 1.0, f));
       }
     }
     // cores se separam quando o mundo quebra
@@ -3399,8 +3417,9 @@ const kalMode = makePsy(`
     float gap = smoothstep(0.0, 0.02 + amt * 0.16, edge);
     col *= mix(1.0, gap, min(1.0, amt * 3.0));
     // as rachaduras pegam fogo: a chama corre por dentro de cada fresta
-    float crackF = (1.0 - gap) * min(1.0, amt * 3.0) * (0.4 + 0.8 * kfbm(uv * 9.0 + vec2(0.0, -uTime * 2.4)));
-    col += flame(crackF);
+    // as rachaduras se enchem de vermelho chapado com fio preto, no mesmo traço
+    float crk = (1.0 - gap) * min(1.0, amt * 3.0);
+    col = mix(col, mix(vec3(0.02, 0.0, 0.0), vec3(0.95, 0.1, 0.06), smoothstep(0.25, 0.6, crk)), smoothstep(0.05, 0.3, crk));
     // duotom com grão, como serigrafia: sombra numa cor da paleta, luz na oposta
     float dl = dot(col, vec3(0.299, 0.587, 0.114));
     float gr = kh2(floor(vUv * uRes / 2.0)).x - 0.5;
@@ -3408,6 +3427,8 @@ const kalMode = makePsy(`
     vec3 duo = mix(uv3(0.62) * 0.7, uv3(0.08) * 1.2, dt) * (0.6 + 0.6 * dl);
     col = mix(col, duo, 0.72);
     col *= 0.9 + uBeat * 0.12;
+    // a tinta do arco de fogo: vermelho chapado com fio preto, sempre vermelho
+    if (fireGate > 0.0) col = mix(col, irezumi(col, fireD, firePx), fireGate);
     gl_FragColor = vec4(col, 1.0);
   }
 `);
@@ -4132,7 +4153,7 @@ const gotMode = makePsy(`
     float l = dot(x, vec3(0.299, 0.587, 0.114));
     float a = 1.0 - smoothstep(0.8, 0.93, l);
     // as casas do pé da foto somem no escuro
-    a *= smoothstep(0.02, 0.16, t.y);
+    a *= smoothstep(0.02, 0.16, t.y) * smoothstep(0.957, 0.94, t.y);
     return vec4(vec3(l), a);
   }
   float facA(vec2 p, vec2 c, float h, float flip, float rad){
@@ -4163,15 +4184,16 @@ const gotMode = makePsy(`
     // a rosácea enorme atrás das torres, acesa por dentro, e um eco maior girando ao contrário
     vec2 rc = uv - vec2(0.0, 0.12);
     float rr = length(rc), ra = atan(rc.y, rc.x);
-    vec3 r1 = roseOf(uRose, uRoseAsp, rc, 1.05, uSpin * 0.03);
+    float rsp = uTime * 0.07 + uSpin * 0.06;
+    vec3 r1 = roseOf(uRose, uRoseAsp, rc, 1.05, rsp);
     if (uMix < 0.999) {
-      vec3 r2 = roseOf(uRoseN, uRoseNAsp, rc, 1.05, uSpin * 0.03);
+      vec3 r2 = roseOf(uRoseN, uRoseNAsp, rc, 1.05, rsp);
       r1 = mix(r1, r2, smoothstep(-0.1, 0.1, uMix * 1.3 - 0.15 - (gn(uv * 3.0) * 0.6 + gn(uv * 9.0) * 0.4)));
     }
-    col += roseOf(uRose, uRoseAsp, rc, 2.4, -uSpin * 0.015) * 0.06 * (0.6 + uEn);
-    col += r1 * r1 * (0.4 + uEn * 0.55);
+    col += roseOf(uRose, uRoseAsp, rc, 2.4, -rsp * 0.6) * 0.07 * (0.6 + uEn);
+    col += r1 * r1 * (0.26 + uEn * 0.5);
     // luz colorida vazando da rosácea em raios
-    float beams = pow(max(0.0, sin(ra * 16.0 + uSpin * 0.03 * 16.0)), 10.0) * smoothstep(0.5, 0.7, rr) * exp(-rr * 1.6);
+    float beams = pow(max(0.0, sin((ra + rsp) * 16.0)), 10.0) * smoothstep(0.5, 0.7, rr) * exp(-rr * 1.6);
     col += uv3(ra * 0.25 + 0.2) * beams * (0.15 + uEn * 0.5);
     // torres menores dos lados, mais longe, quase só silhueta
     for (int sd = 0; sd < 2; sd++) {
@@ -4190,7 +4212,7 @@ const gotMode = makePsy(`
     vec3 neon = mix(uv3(0.62), vec3(0.65, 0.5, 1.0), 0.45);
     col *= 1.0 - h1 * 0.5;
     col += neon * h1 * (1.0 - f.a) * (0.3 + uBeat * 0.3) + vec3(0.85, 0.9, 1.0) * h2 * (1.0 - f.a) * 0.25;
-    vec3 stone = vec3(0.42, 0.47, 0.62) * pow(f.r, 1.7) * 0.75;
+    vec3 stone = vec3(0.36, 0.4, 0.56) * pow(f.r, 1.9) * 0.6;
     // o que é sombra funda na pedra (portais, janelas) acende por dentro com a música
     float win = smoothstep(0.13, 0.04, f.r);
     float band = fft(0.03 + fract(uv.y * 1.7 + 0.5) * 0.5);
