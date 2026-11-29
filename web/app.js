@@ -105,7 +105,7 @@ setPalette(0, true);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -3293,6 +3293,10 @@ const geoSt = { i: 0, tw: new THREE.Vector2(1, 1), rose: 0.12 };
 const kalMode = makePsy(`
   uniform sampler2D uImg; uniform float uAsp; uniform float uHas; uniform float uShatter; uniform float uZoom; uniform vec2 uPiv; uniform float uFace;
   vec2 kh2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+  float kn(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(kh2(i).x, kh2(i + vec2(1, 0)).x, f.x), mix(kh2(i + vec2(0, 1)).x, kh2(i + vec2(1, 1)).x, f.x), f.y);
+  }
   // a litografia, com as cores acordadas; pros lados ela se repete espelhada
   vec3 pic(vec2 p){
     vec2 t = p / vec2(0.96 * uAsp, 0.96) + 0.5;
@@ -3327,8 +3331,9 @@ const kalMode = makePsy(`
     p = site + rot((hs.y - 0.5) * amt * 1.6) * (p - site);
     // --- mergulho infinito: quatro cópias aninhadas em volta do terceiro olho ---
     // demora na imagem inteira e depois mergulha de uma vez
+    // o mergulho nunca para de vez: só desacelera na imagem inteira
     float f = fract(uZoom);
-    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    f = mix(f, f * f * f * (f * (f * 6.0 - 15.0) + 10.0), 0.55);
     vec3 col = vec3(0.0);
     float s0 = pow(3.0, f);
     if (uFace < 0.5) {
@@ -3344,7 +3349,10 @@ const kalMode = makePsy(`
     } else {
       // versão "rosto à mostra": a câmera chega perto do rosto, e a próxima imagem
       // só nasce do terceiro olho no fim do mergulho
-      col = pic((p - uPiv) / s0 + uPiv);
+      // a imagem está viva: ondula devagar como pano no calor de uma fogueira
+      vec2 q0 = (p - uPiv) / s0 + uPiv;
+      q0 += 0.014 * vec2(kn(q0 * 2.5 + vec2(0.0, uTime * 0.22)) - 0.5, kn(q0 * 2.5 + vec2(7.0, -uTime * 0.19)) - 0.5);
+      col = pic(q0);
       float born = smoothstep(0.6, 0.92, f);
       if (born > 0.0) {
         float s1 = pow(3.0, f - 1.0);
@@ -3364,7 +3372,11 @@ const kalMode = makePsy(`
     float gap = smoothstep(0.0, 0.02 + amt * 0.16, edge);
     col *= mix(1.0, gap, min(1.0, amt * 3.0));
     col += vec3(1.0, 0.25, 0.05) * (1.0 - gap) * smoothstep(0.0, 0.01, edge) * min(1.0, amt * 3.0) * 0.8;
-    col *= 0.82 + uBeat * 0.22;
+    // fogo embaixo: o chão de cremação onde ela dança
+    float fl = kn(vec2(uv.x * 3.0, uv.y * 2.2 - uTime * 0.9)) * 0.6 + kn(vec2(uv.x * 7.0 + 3.0, uv.y * 5.0 - uTime * 1.6)) * 0.4;
+    float fm = smoothstep(0.45, 1.0, fl + (-uv.y - 0.32) * 2.2) * smoothstep(-0.1, -0.5, uv.y);
+    col += mix(vec3(1.0, 0.2, 0.03), vec3(1.0, 0.6, 0.15), fm) * fm * (0.22 + uBass * 0.3);
+    col = min(col, vec3(1.0)) * (0.82 + uBeat * 0.12);
     gl_FragColor = vec4(col, 1.0);
   }
 `);
@@ -3714,7 +3726,7 @@ const micMode = makePsy(`
 // (arquivos "mata-*"); o app não traz nenhuma. A imagem respira, fios de cor
 // escorrem de cima pra baixo com o som e uma mancha furta-cor passa a cada kick.
 const mtaMode = makePsy(`
-  uniform sampler2D uA; uniform sampler2D uB; uniform float uAspA; uniform float uAspB; uniform float uMix; uniform float uHas; uniform float uGrA; uniform float uGrB;
+  uniform sampler2D uA; uniform sampler2D uB; uniform float uAspA; uniform float uAspB; uniform float uMix; uniform float uHas; uniform float uGrA; uniform float uGrB; uniform float uEn;
   float fh(float x){ return fract(sin(x * 127.1) * 43758.5453); }
   float fh2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float fn(vec2 p){
@@ -3740,7 +3752,7 @@ const mtaMode = makePsy(`
     float h = fh(cx + seed), h2 = fh(cx * 1.7 + seed + 3.0);
     if (h2 < 0.45) return vec2(t.y, 0.0);
     float head = 1.15 - fract(h * 9.0 + uTravel * 0.006 * (0.4 + h)) * 1.5;
-    float len = (0.12 + 0.5 * fft(h * 0.6 + 0.02)) * (0.5 + uBass * 0.9);
+    float len = (0.2 + 0.25 * h2) * (0.6 + uEn * 0.9);
     float k = (head - t.y) / len;
     if (k < 0.0 || k > 1.0) return vec2(t.y, 0.0);
     return vec2(head, (1.0 - k) * (1.0 - k));
@@ -3772,9 +3784,8 @@ const mtaMode = makePsy(`
       gl_FragColor = vec4(vec3(0.02, 0.2, 0.08) * f * (0.6 + uBass), 1.0);
       return;
     }
-    // a imagem respira com o grave e ondula de leve, como vista através de calor
-    vec2 p = uv / (1.04 + 0.03 * sin(uTime * 0.07) + uBass * 0.03);
-    p += 0.003 * vec2(fn(uv * 3.0 + uTime * 0.15) - 0.5, fn(uv * 3.0 - uTime * 0.13 + 7.0) - 0.5) * (1.0 + uMid * 3.0);
+    // a imagem fica firme: só um zoom muito lento, sem pulsar nem tremer com o som
+    vec2 p = uv / (1.05 + 0.03 * sin(uTime * 0.05));
     vec3 a = look(uA, uAspA, p, uGrA);
     vec3 col = a;
     if (uMix < 0.999) {
@@ -3787,20 +3798,20 @@ const mtaMode = makePsy(`
     // mancha furta-cor: vaga devagar pela imagem, e uma onda dela sai do centro no kick
     float n = fn(uv * 2.2 + vec2(uTime * 0.04, -uTime * 0.03)) * 0.6 + fn(uv * 5.5 - uTime * 0.05) * 0.4;
     float wave = exp(-abs(r - uRipple * 0.07) * 6.0) * uRippleA;
-    float m = smoothstep(0.5, 0.95, n + wave * 0.45 + uMid * 0.15);
+    float m = smoothstep(0.5, 0.95, n + wave * 0.45 + uEn * 0.12);
     vec3 irid = uv3(lum * 0.6 + n * 0.7 + uTime * 0.01) * (0.25 + lum * 1.25);
     col = clamp(mix(col, irid, m * 0.3), 0.0, 1.0);
     // o musgo acende com os agudos
     float moss = smoothstep(0.05, 0.3, col.g - max(col.r, col.b));
-    col += col * moss * uHigh * 0.9;
+    col += col * moss * uEn * 0.35;
     // contraste e cor cheia, sem lavar
     col = clamp(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.25), 0.0, 1.0);
-    col = col * col * (3.0 - 2.0 * col) * (0.95 + uBeat * 0.1);
+    col = col * col * (3.0 - 2.0 * col);
     col *= 1.0 - 0.3 * r * r;
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(mtaMode.u, { uA: { value: null }, uB: { value: null }, uAspA: { value: 0.8 }, uAspB: { value: 0.8 }, uMix: { value: 1 }, uHas: { value: 0 }, uGrA: { value: 0 }, uGrB: { value: 0 } });
+Object.assign(mtaMode.u, { uA: { value: null }, uB: { value: null }, uAspA: { value: 0.8 }, uAspB: { value: 0.8 }, uMix: { value: 1 }, uHas: { value: 0 }, uGrA: { value: 0 }, uGrB: { value: 0 }, uEn: { value: 0 } });
 const mtaSt = { picked: -99, last: null };
 function mtaPick() {
   const all = tarotPools.mata || [];
@@ -3838,7 +3849,7 @@ const budMode = makePsy(`
     // só o que é dourado na foto fica; céu, parede e vitrine afundam
     float warm = smoothstep(0.08, 0.4, c.r - c.b) * smoothstep(0.0, 0.15, c.g - c.b);
     float lc = l * l * (3.0 - 2.0 * l);
-    vec3 gold = vec3(1.0, 0.64, 0.15) * pow(lc, 0.8) * 1.5 + vec3(1.0, 0.9, 0.6) * pow(lc, 3.5) * 0.7;
+    vec3 gold = vec3(1.0, 0.6, 0.12) * pow(lc, 1.35) * 1.25 + vec3(1.0, 0.88, 0.55) * pow(lc, 5.0) * 0.55;
     c = mix(c * vec3(0.22, 0.16, 0.14) * lc, gold, warm) * e.x * e.y;
     // brilho que corre pelo metal
     c += vec3(1.0, 0.85, 0.5) * warm * pow(l, 3.0) * pow(max(0.0, sin(p.y * 7.0 - p.x * 3.0 + uTime * 0.9)), 6.0) * 0.5;
@@ -3862,11 +3873,16 @@ const budMode = makePsy(`
       if (k > 0) col += vec3(1.0, 0.62, 0.15) * exp(-abs(r - 1.3 * s) * 9.0 / s) * (0.04 + uBeat * 0.1) * (k == 3 ? f : 1.0);
     }
     // o coração do mergulho: luz dourada que pulsa com o grave
-    col += vec3(1.0, 0.7, 0.25) * exp(-r * (16.0 - uBass * 5.0)) * (0.1 + uBass * 0.25);
+    col += vec3(1.0, 0.7, 0.25) * exp(-r * 18.0) * (0.06 + uBass * 0.12);
     // pó de ouro no ar, com os agudos
     vec2 g = uv * 60.0 + vec2(0.0, uTime * 0.6);
     col += vec3(1.0, 0.8, 0.4) * step(0.992, bh(floor(g))) * smoothstep(0.3, 0.0, length(fract(g) - 0.5)) * (0.08 + uHigh * 1.2);
-    col *= (0.85 + uBeat * 0.15) * uIn * (1.0 - 0.3 * r * r);
+    // segura o brilho: de perto o ouro mostra o relevo em vez de virar parede clara
+    float bm = max(max(col.r, col.g), col.b);
+    col = col / (1.0 + bm * 0.9);
+    // ouro fundo, não amarelo: o brilho alto esfria pra âmbar em vez de clarear
+    col = mix(col, vec3(0.95, 0.55, 0.1) * dot(col, vec3(0.4, 0.5, 0.1)) * 1.5, 0.35);
+    col *= (1.15 + uBeat * 0.06) * uIn * (1.0 - 0.3 * r * r);
     gl_FragColor = vec4(col, 1.0);
   }
 `);
@@ -3881,22 +3897,42 @@ function budPick() {
   budSt.next = tx;
   budSt.picked = mus.beats;
 }
-// onde mora o ouro da foto: o centro de massa dos pontos mais dourados
+// por onde a gente entra: sempre a cabeça. Acha a faixa de cima da massa dourada
+// da foto (o topo da estátua) e pega o centro dela
 function goldPivot(img, asp) {
-  const n = 48;
+  const n = 64;
   const cv = document.createElement("canvas");
   cv.width = cv.height = n;
   const g = cv.getContext("2d", { willReadFrequently: true });
   g.drawImage(img, 0, 0, n, n);
   const d = g.getImageData(0, 0, n, n).data;
-  let sx = 0, sy = 0, sw = 0;
+  const w = new Float32Array(n * n);
+  const row = new Float32Array(n);
+  let total = 0;
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const i = (y * n + x) * 4;
-      const w = Math.max(0, d[i] - d[i + 2]) * (d[i] + d[i + 1]) ** 2;
-      sx += x * w; sy += y * w; sw += w;
+      // dourado: vermelho bem acima do azul, e claro
+      const v = Math.max(0, d[i] - d[i + 2] - 30) * (d[i] + d[i + 1]) ** 2;
+      w[y * n + x] = v;
+      row[y] += v;
+      total += v;
     }
-  if (!sw) return [0, 0];
+  if (!total) return [0, 0.2];
+  let acc = 0, y0 = 0, y1 = n - 1;
+  for (let y = 0; y < n; y++) {
+    acc += row[y];
+    if (acc < total * 0.04) y0 = y;
+    if (acc < total * 0.97) y1 = y;
+  }
+  const yb = Math.min(n - 1, Math.round(y0 + Math.max(3, (y1 - y0) * 0.22)));
+  let sx = 0, sy = 0, sw = 0;
+  for (let y = y0; y <= yb; y++)
+    for (let x = 0; x < n; x++) {
+      const v = w[y * n + x];
+      sx += x * v; sy += y * v; sw += v;
+    }
+  if (!sw) return [0, 0.2];
   return [((sx / sw + 0.5) / n - 0.5) * asp, 0.5 - (sy / sw + 0.5) / n];
 }
 // ---------- modo: oráculo ----------
@@ -4162,8 +4198,6 @@ const MODES = [
   { name: "kolam", group: kolamMode.group, after: false, bloomStrength: 0.5, sym: false, calm: false },
   { name: "tarô", group: tarotGroup, after: false, bloomStrength: 0.3, sym: false, calm: true },
   { name: "tecido", group: tecMode.group, after: false, bloomStrength: 0.45, sym: true, calm: false },
-  { name: "oráculo", group: oraMode.group, after: false, bloomStrength: 0.22, sym: false, calm: true },
-  { name: "totem", group: totMode.group, after: false, bloomStrength: 0.16, sym: false, calm: false },
   { name: "lótus", group: lotMode.group, after: false, bloomStrength: 0.45, sym: false, calm: true },
   { name: "hórus", group: horMode.group, after: false, bloomStrength: 0.2, sym: false, calm: false },
   { name: "cosmos", group: cosMode.group, after: false, bloomStrength: 0.35, sym: true, calm: true },
@@ -4176,7 +4210,7 @@ const MODES = [
   { name: "buda", group: budMode.group, after: false, bloomStrength: 0.3, sym: false, calm: true },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
-for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group]) {
+for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group]) {
   g.visible = false;
   g.parent?.remove(g);
 }
@@ -4230,7 +4264,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -4439,7 +4473,8 @@ function updateMusic(bass, mid, beat, high = 0) {
   const melting = festa && trans.phase !== "none";
   const trailT = melting ? 1 : Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
   tu.uAmt.value += (trailT - tu.uAmt.value) * 0.08;
-  const soft = festa ? 0.55 : 1;
+  const photoMode = MODES[mode].group === mtaMode.group || MODES[mode].group === budMode.group;
+  const soft = (festa ? 0.55 : 1) * (photoMode ? 0.15 : 1);
   tu.uIn.value = festa ? trans.k * trans.k * (3 - 2 * trans.k) : 1;
   tu.uZoom.value = 1.008 + (bass * 0.03 + mus.pulse * 0.012) * soft;
   tu.uRot.value = trailDir * (0.002 + mid * 0.012);
@@ -4885,7 +4920,7 @@ function animate() {
       const K = kalSt;
       if (u.uHas.value < 0.5) kalPick();
       // trinca a cada kick; explode no drop; outra imagem a cada 32 batidas (na explosão)
-      if (beat) K.shatter = Math.max(K.shatter, 0.1 + bass * 0.16);
+      if (beat && mus.beats % 4 === 0) K.shatter = Math.max(K.shatter, 0.06 + bass * 0.08);
       const drop = mus.state === "drop" && t - mus.dropT < 0.02;
       if (drop || (beat && mus.beats - K.picked >= 32)) {
         K.shatter = 1;
@@ -4899,7 +4934,8 @@ function animate() {
       u.uShatter.value = K.shatter;
       // o mergulho anda com a música e inverte no break (o tempo anda pra trás)
       K.dir += ((mus.state === "break" ? -0.6 : 1) - K.dir) * 0.03;
-      u.uZoom.value += K.dir * 0.016 * (0.07 + bass * 0.28 + mid * 0.08);
+      K.vel = (K.vel ?? 0.12) + (0.09 + bass * 0.22 + mid * 0.06 - (K.vel ?? 0.12)) * 0.05;
+      u.uZoom.value += K.dir * 0.016 * K.vel;
     }
     if (pm === geoMode) {
       const G = geoSt;
@@ -4964,6 +5000,8 @@ function animate() {
       const drop = mus.state === "drop" && t - mus.dropT < 0.02;
       if (u.uMix.value >= 1 && (drop || (beat && mus.beats - mtaSt.picked >= 32))) mtaPick();
       u.uMix.value = Math.min(1, u.uMix.value + 0.006);
+      // o som entra amortecido: os fios alongam e a cor acende devagar
+      u.uEn.value += (bass * 0.7 + mid * 0.3 - u.uEn.value) * 0.03;
     }
     if (pm === croMode) {
       // grave, kick e tamanho de cada gota chegam amortecidos: metal pesado não treme
@@ -5193,7 +5231,7 @@ function animate() {
       chip("E", "espelhar telas", tileMirror) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;
