@@ -2161,6 +2161,8 @@ function addImage(url) {
       }
       if (name.startsWith("mata-")) {
         tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
+        // foto que a própria pessoa pôs na pasta dela (não veio com o app)
+        tx.userData.own = /Application%20Support|Application Support|AppData|userData/.test(url) ? 1 : 0;
         // quão colorida a foto já é: natural (pouco) ganha o banho neon inteiro
         tx.userData.grade = 1;
         try {
@@ -3961,7 +3963,10 @@ const mtaMode = makePsy(`
 Object.assign(mtaMode.u, { uA: { value: null }, uB: { value: null }, uAspA: { value: 0.8 }, uAspB: { value: 0.8 }, uMix: { value: 1 }, uHas: { value: 0 }, uGrA: { value: 0 }, uGrB: { value: 0 }, uEn: { value: 0 } });
 const mtaSt = { picked: -99, last: null };
 function mtaPick() {
-  const all = tarotPools.mata || [];
+  // se a pessoa pôs fotos dela, a mata usa só as dela; as do app ficam de reserva
+  const every = tarotPools.mata || [];
+  const own = every.filter((tx) => tx.userData.own);
+  const all = own.length ? own : every;
   if (!all.length) return;
   let tx;
   do tx = all[(Math.random() * all.length) | 0];
