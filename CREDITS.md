@@ -163,3 +163,7 @@ As imagens incluídas são de domínio público ou CC0, exceto as marcadas CC BY
 
 - "Star Nest" volumetric fractal technique by Pablo Roman Andrioli (Kali), MIT License, adapted for the cosmos visual
 - [three.js](https://threejs.org) — MIT License, Copyright © 2010–2026 three.js authors
+
+## Imagens geradas por IA / AI-generated images
+
+`mata-1.jpg` a `mata-4.jpg` e `surreal-1.jpg` a `surreal-3.jpg`: imagens geradas por IA, incluídas pela mantenedora do repositório. Sem autoria conhecida. Se alguma for sua, abra uma issue e ela sai.

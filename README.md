@@ -100,7 +100,7 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 
 **Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · mata · buda · catedral · devi · tribal · fera · surreal
 
-**Imagens suas:** arquivos postos na pasta de imagens (Mac: `~/Library/Application Support/Visia/images`) entram pelo começo do nome: `mata-` (floresta; havendo as suas, só elas são usadas), `tribal-`, `buda-`, `kali-`, `fera-` e `surreal-` (o visual surreal só existe com ilustrações suas).
+**Imagens suas:** arquivos postos na pasta de imagens (Mac: `~/Library/Application Support/Visia/images`) entram pelo começo do nome: `mata-` (floresta; havendo as suas, só elas são usadas), `tribal-`, `buda-`, `kali-`, `fera-` e `surreal-`.
 
 ### Suas imagens no tarô
 

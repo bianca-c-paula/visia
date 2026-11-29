@@ -2217,7 +2217,7 @@ function addImage(url) {
       }
       if (name.startsWith("fera-")) {
         tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
-        tx.userData.own = /Application%20Support|Application Support|AppData|userData/.test(url) ? 1 : 0;
+        tx.userData.own = /Application%20Support|Application Support|AppData|userData|\/mata-\d+\.\w+$/.test(url) ? 1 : 0;
         (tarotPools.fera ||= []).push(tx);
         return;
       }
@@ -2268,7 +2268,7 @@ function addImage(url) {
       if (name.startsWith("mata-")) {
         tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
         // foto que a própria pessoa pôs na pasta dela (não veio com o app)
-        tx.userData.own = /Application%20Support|Application Support|AppData|userData/.test(url) ? 1 : 0;
+        tx.userData.own = /Application%20Support|Application Support|AppData|userData|\/mata-\d+\.\w+$/.test(url) ? 1 : 0;
         // quão colorida a foto já é: natural (pouco) ganha o banho neon inteiro
         tx.userData.grade = 1;
         try {
