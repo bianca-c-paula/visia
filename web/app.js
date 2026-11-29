@@ -949,7 +949,7 @@ const portalUniforms = {
             // as duas folhas da gyroid ganham cores opostas da paleta
             vec3 c = pal(k + (side > 0.0 ? 0.0 : 0.5));
             float stripe = 0.6 + 0.4 * sin(p.z * 3.0 - uTime * 4.0 + atan(p.y - path(p.z).y, p.x - path(p.z).x) * 3.0);
-            glow += c * (0.004 + amp * amp * 0.016) * stripe / (1.0 + abs(d) * 30.0);
+            glow += c * (0.0012 + amp * amp * 0.006) * stripe / (1.0 + abs(d) * 40.0);
             if (d < 0.002) { hit = 1.0; break; }
             t += d * 0.8;
             if (t > 28.0) break;
@@ -967,8 +967,8 @@ const portalUniforms = {
             // cristal: normal facetada + grade de neon (anéis e linhas ao longo do túnel)
             vec2 wq = q.xy - path(p.z);
             float ang = atan(wq.y, wq.x);
-            float ringL = smoothstep(0.035, 0.0, abs(fract(p.z * 1.2) - 0.5) - 0.455);
-            float longL = smoothstep(0.03, 0.0, abs(fract(ang * 8.0 / PI) - 0.5) - 0.46);
+            float ringL = smoothstep(0.465, 0.495, abs(fract(p.z * 1.2) - 0.5));
+            float longL = smoothstep(0.47, 0.495, abs(fract(ang * 8.0 / PI) - 0.5));
             float gridL = max(ringL, longL);
             n = normalize(floor(n * 3.5) + 0.5);
             float diff = max(0.0, dot(n, -rd));
@@ -977,9 +977,11 @@ const portalUniforms = {
             float k = p.z * 0.06 - uTime * 0.12 + (sd > 0.0 ? 0.0 : 0.5);
             float amp = texture2D(uFFT, vec2(0.01 + fract(k) * 0.5, 0.5)).r;
             vec3 base = pal(k + fres * 0.25);
-            vec3 surf = base * base * (0.02 + diff * diff * 0.22);
-            surf += pal(k + 0.33) * gridL * (0.3 + amp * 1.6 + uBeat * 0.5);
-            surf += pal(k + 0.6) * fres * 0.2 + vec3(1.0) * spec * 0.35;
+            // metal escuro: quase preto, com faixas de reflexo frio e brilho nas quinas
+            float band = pow(max(0.0, sin(n.y * 5.0 + n.x * 3.0 + p.z * 0.8)), 10.0);
+            vec3 surf = vec3(0.012) + vec3(0.5, 0.55, 0.62) * band * 0.22 + base * diff * diff * 0.05;
+            surf += pal(k + 0.33) * gridL * (0.25 + amp * 1.5 + uBeat * 0.5);
+            surf += pal(k + 0.6) * fres * 0.1 + vec3(1.0) * spec * 0.5;
             col += surf * exp(-t * 0.1) * 1.25;
           }
           // fim do túnel: núcleo que troca de cor e acende na batida
@@ -1800,7 +1802,7 @@ function analyzeBg(img) {
 }
 // recorte de verdade: parte das bordas da foto e segue o fundo (liso ou em degradê)
 // até bater no contorno da figura. Devolve uma textura RGBA com alfa + faixa de luz da figura.
-function cutout(img) {
+function cutout(img, deep) {
   const sc = Math.min(1, 768 / Math.max(img.width, img.height));
   const w = Math.max(8, Math.round(img.width * sc));
   const h = Math.max(8, Math.round(img.height * sc));
@@ -1845,6 +1847,52 @@ function cutout(img) {
     if (x < w - 1) tryN(i + 1);
     if (i >= w) tryN(i - w);
     if (i < n - w) tryN(i + w);
+  }
+  // pinturas: o primeiro passo só tira a mesa do escâner e para na borda do papel.
+  // Continua pra dentro enquanto o anel em volta for de uma cor só (moldura, papel),
+  // e para quando o anel já for o desenho.
+  if (deep) {
+    for (let pass = 0; pass < 4; pass++) {
+      const ring = [];
+      for (let i = 0; i < n; i++) {
+        if (bg[i]) continue;
+        const x = i % w;
+        if ((x > 0 && bg[i - 1]) || (x < w - 1 && bg[i + 1]) || (i >= w && bg[i - w]) || (i < n - w && bg[i + w])) ring.push(i);
+      }
+      if (!ring.length) break;
+      const med = [0, 1, 2].map((ch) => {
+        const v = ring.map((i) => d[i * 4 + ch]).sort((a, b) => a - b);
+        return v[v.length >> 1];
+      });
+      const near = (i) => Math.abs(d[i * 4] - med[0]) + Math.abs(d[i * 4 + 1] - med[1]) + Math.abs(d[i * 4 + 2] - med[2]);
+      const seeds = ring.filter((i) => near(i) < 50);
+      if (seeds.length < ring.length * 0.55) break;
+      const backup = bg.slice();
+      sp = 0;
+      for (const i of seeds) {
+        bg[i] = 1;
+        stack[sp++] = i;
+      }
+      while (sp > 0) {
+        const i = stack[--sp];
+        const k = i * 4;
+        const x = i % w;
+        for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i >= w ? i - w : -1, i < n - w ? i + w : -1]) {
+          if (j < 0 || bg[j]) continue;
+          const q = j * 4;
+          if (Math.abs(d[q] - d[k]) + Math.abs(d[q + 1] - d[k + 1]) + Math.abs(d[q + 2] - d[k + 2]) < 16 && near(j) < 75) {
+            bg[j] = 1;
+            stack[sp++] = j;
+          }
+        }
+      }
+      let fg = 0;
+      for (let i = 0; i < n; i++) if (!bg[i]) fg++;
+      if (fg < n * 0.08) {
+        bg.set(backup);
+        break;
+      }
+    }
   }
   // alfa suavizado (média 3x3 do fundo, o que também come 1px de halo)
   const out = new Uint8Array(n * 4);
@@ -2017,7 +2065,7 @@ function addImage(url) {
       tx.userData.hi = 1;
       if (tag !== "nebula" && tag !== "planet") {
         try {
-          const co = cutout(tx.image);
+          const co = cutout(tx.image, tx.userData.paint);
           Object.assign(co.tex.userData, tx.userData, { cut: 1, lo: co.lo, hi: co.hi, lm: co.lm });
           tx.dispose();
           tx = co.tex;
@@ -2545,14 +2593,17 @@ const lotMode = makePsy(`
         float r = length(q);
         float dir = mod(fk, 2.0) * 2.0 - 1.0;
         float a = atan(q.y, q.x) + uSpin * dir * 0.45 + fk * 0.35;
-        float N = 6.0 + 2.0 * fk;
+        // lótus: 8 pétalas no miolo, 16 no meio, 24 por fora; cada camada defasada meia pétala
+        float N = fk < 2.0 ? 8.0 : (fk < 5.0 ? 16.0 : 24.0);
         float sg = 2.0 * PI / N;
+        a += mod(fk, 2.0) * sg * 0.5;
         float aa = abs(mod(a, sg) - sg * 0.5) / (sg * 0.5);
         float r0 = 0.12 + fk * 0.17;
         float w = 0.15 + 0.05 * uBeat;
         float amp = fft(0.03 + fk * 0.08);
         // pétala em arco pontudo: contorno, nervura do meio, base e ponto na ponta
-        float tip = r0 + w * (1.0 - aa * aa) * (0.8 + amp * 0.6);
+        // pétala de lótus: ponta fina, lados cheios
+        float tip = r0 + w * (1.0 - aa) * (1.0 + 0.75 * aa) * (0.85 + amp * 0.6);
         float d = r - tip;
         float line = exp(-abs(d) * 85.0) + exp(-abs(r - r0) * 130.0) * 0.6;
         float vein = exp(-aa * 26.0) * step(r0, r) * step(r, tip) * 0.5;
@@ -2563,9 +2614,19 @@ const lotMode = makePsy(`
         col += uv3(fk * 0.14 + uTime * 0.02) * (line + vein + fill + dotp) * (0.45 + amp * 1.7) * fade * back;
       }
     }
-    // bindu: o ponto no centro
+    // miolo do lótus: disco com sementes em anel
     float rc = length(uv);
-    col += uv3(0.5) * (0.05 + uBeat * 0.4) / (0.03 + rc * rc * 60.0) * 0.08;
+    float ac = atan(uv.y, uv.x);
+    float pod = 0.075 * (1.0 + uBeat * 0.12);
+    col = mix(col, uv3(0.5) * 0.25, smoothstep(pod, pod - 0.006, rc));
+    col += uv3(0.45) * smoothstep(0.004, 0.0, abs(rc - pod)) * 1.2;
+    for (int j = 0; j < 2; j++) {
+      float rj = pod * (0.38 + 0.36 * float(j));
+      float nj = 6.0 + 6.0 * float(j);
+      vec2 sdp = vec2((fract(ac * nj / (2.0 * PI) + float(j) * 0.5) - 0.5) * (2.0 * PI / nj) * rj, rc - rj);
+      col += uv3(0.2) * smoothstep(0.011, 0.007, length(sdp)) * (0.9 + uBeat);
+    }
+    col += uv3(0.2) * smoothstep(0.011, 0.007, rc) * (0.9 + uBeat);
     col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.7);
     gl_FragColor = vec4(col, 1.0);
   }
@@ -3003,6 +3064,53 @@ function mahPick() {
   mahSt.picked = mus.beats;
 }
 
+
+// portal: túnel de pura geometria. Duas famílias de espirais logarítmicas em sentidos
+// opostos se cruzam formando uma trama; anéis ondulam em rosáceas (r = sen(M·θ)).
+// O número de braços, a torção e a rosácea mudam a cada 16 batidas: a trama se refaz.
+const geoMode = makePsy(`
+  uniform float uN; uniform vec2 uTw; uniform float uM; uniform float uRoseA;
+  // linha fina de largura constante na tela: x = coordenada, g = quanto x muda por pixel
+  float lineOf(float x, float g, float w){
+    return 1.0 - smoothstep(g * w * 0.5, g * w * 1.6, abs(fract(x + 0.5) - 0.5));
+  }
+  void main(){
+    vec2 uv = rot(uSpin * 0.08) * ((vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0));
+    float r = max(length(uv), 0.0005);
+    float a = atan(uv.y, uv.x);
+    float K = 2.4;
+    float rose = uRoseA * sin(uM * a + uTravel * 0.2);
+    float u = log(r) * K - uTravel * 0.12 + rose;
+    float v = a / (2.0 * PI);
+    float px = 1.0 / uRes.y;
+    float w = 1.0 + uBeat * 1.2;
+    float gA = length(vec2(uN / (2.0 * PI * r), uTw.x * K / r)) * px;
+    float gB = length(vec2(uN / (2.0 * PI * r), uTw.y * K / r)) * px;
+    float gC = (K / r) * (1.0 + uRoseA * uM) * px;
+    float lA = lineOf(uN * v + u * uTw.x, gA, w);
+    float lB = lineOf(uN * v - u * uTw.y, gB, w);
+    float lC = lineOf(u, gC, w);
+    // some quando as linhas ficam finas demais pra tela (centro do túnel)
+    float vis = smoothstep(0.42, 0.12, max(gA, gB));
+    float ring = floor(u + 0.5);
+    float amp = fft(fract(abs(ring) * 0.137) * 0.5 + 0.02);
+    float t = u * 0.11;
+    vec3 col = uv3(t) * lA * 0.75 + uv3(t + 0.33) * lB * 0.75 + uv3(t + 0.66) * lC * (0.35 + amp * 1.3);
+    // nós: onde as duas espirais se encontram, acende
+    col += vec3(1.0) * lA * lB * (0.5 + amp * 1.2 + uBeat * 0.8);
+    col += uv3(t + 0.2) * lA * lC * 0.6 + uv3(t + 0.5) * lB * lC * 0.6;
+    col *= vis * (0.75 + uBass * 0.45);
+    // o ponto de fuga
+    col += uv3(0.5) * (0.04 + uBeat * 0.3) / (0.02 + r * r * 50.0) * 0.06;
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.5);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(geoMode.u, { uN: { value: 12 }, uTw: { value: new THREE.Vector2(1, 1) }, uM: { value: 6 }, uRoseA: { value: 0.12 } });
+// [braços, torção A, torção B, pétalas da rosácea, força da rosácea]
+const GEO_SETS = [[12, 1, 1, 6, 0.12], [8, 2, 1, 4, 0.2], [16, 1, 3, 8, 0.08], [10, 2, 2, 5, 0.18], [24, 1, 2, 12, 0.06], [6, 3, 1, 3, 0.28], [18, 2, 3, 9, 0.1]];
+const geoSt = { i: 0, tw: new THREE.Vector2(1, 1), rose: 0.12 };
+
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -3216,11 +3324,11 @@ const ORA_FIGS = "buddha-seated buddha shiva vishnu tara devi parvati durga kali
 const oraSt = { scan: 0, armT: 0.3, flipUntil: -1, picked: -99, last: null };
 function oraPick() {
   // só figuras com recorte limpo (senão aparece o retângulo da foto)
-  let all = ORA_FIGS.flatMap((k) => tarotPools[k] || []).filter((tx) => tx.userData.cut);
-  if (!all.length) all = ORA_FIGS.flatMap((k) => tarotPools[k] || []);
+  let all = ORA_FIGS.flatMap((k) => tarotPools[k] || []).filter((tx) => tx.userData.cut && !tx.userData.paint);
+  if (!all.length) all = ORA_FIGS.flatMap((k) => tarotPools[k] || []).filter((tx) => !tx.userData.paint);
   if (!all.length) return false;
   let tx;
-  do tx = preferPaint(all);
+  do tx = all[(Math.random() * all.length) | 0];
   while (tx === oraSt.last && all.length > 1);
   oraSt.last = tx;
   const u = oraMode.u;
@@ -3252,7 +3360,7 @@ function oraPick() {
 // ---------- modos ----------
 const MODES = [
   { name: "nebulosa", group: nebGroup, after: false, bloomStrength: 0.7, sym: true, calm: true },
-  { name: "portal", group: portalGroup, after: false, bloomStrength: 0.6, sym: true, calm: false },
+  { name: "portal", group: geoMode.group, after: false, bloomStrength: 0.4, sym: false, calm: false },
   { name: "goa", group: goaMode.group, after: false, bloomStrength: 0.4, sym: true, calm: false },
   { name: "yantra", group: yantraMode.group, after: false, bloomStrength: 0.5, sym: false, calm: true },
   { name: "kolam", group: kolamMode.group, after: false, bloomStrength: 0.5, sym: false, calm: false },
@@ -3268,7 +3376,7 @@ const MODES = [
   { name: "mahal", group: mahMode.group, after: false, bloomStrength: 0.22, sym: false, calm: true },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido (a pedido); orb, ferrofluido, ambience (refino)
-for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup]) {
+for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, portalGroup]) {
   g.visible = false;
   g.parent?.remove(g);
 }
@@ -3929,6 +4037,21 @@ function animate() {
       const yTop = (lm.top[1] - 0.5) * hg + 0.03;
       const yBase = (lm.base[1] - 0.5) * hg - 0.01;
       u.uScanY.value = yTop - O.scan * (yTop - yBase);
+    }
+    if (pm === geoMode) {
+      const G = geoSt;
+      const change = (beat && mus.beats % 16 === 0) || (mus.state === "drop" && t - mus.dropT < 0.02);
+      if (change) {
+        G.i = (G.i + 1 + Math.floor(Math.random() * (GEO_SETS.length - 1))) % GEO_SETS.length;
+        const [n, ta, tb, m, ra] = GEO_SETS[G.i];
+        // braços e pétalas são inteiros: trocam de uma vez; a torção desliza
+        u.uN.value = n;
+        u.uM.value = m;
+        G.tw.set(ta, tb);
+        G.rose = ra;
+      }
+      u.uTw.value.lerp(G.tw, 0.03);
+      u.uRoseA.value += (G.rose * (0.6 + mid * 1.2) - u.uRoseA.value) * 0.06;
     }
     if (pm === mahMode) {
       const M = mahSt;
