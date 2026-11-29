@@ -6200,7 +6200,12 @@ function animate() {
     psyRipple += 0.22 * (1 + bass);
     psyRippleA *= 0.965;
     u.uTime.value = t;
-    u.uTravel.value += (0.02 + bass * 0.09) * pm.speed;
+    // o avanço de todos os visuais segue o grave, mas em rampa curta e pelo tempo real:
+    // sem estalo de velocidade e sem engasgo quando um quadro atrasa
+    const dtP = Math.min(2.5, Math.max(0.3, (t - (pm.lastT ?? t)) * 60));
+    pm.lastT = t;
+    pm.vel = (pm.vel ?? 0.03) + (0.02 + bass * 0.09 - (pm.vel ?? 0.03)) * 0.12;
+    u.uTravel.value += (pm.own ?? pm.vel * pm.speed) * dtP;
     u.uBass.value += (bass - u.uBass.value) * 0.2;
     u.uMid.value += (mid - u.uMid.value) * 0.12;
     u.uHigh.value += (high - u.uHigh.value) * 0.3;
@@ -6335,6 +6340,14 @@ function animate() {
     }
     if (pm === mahMode) {
       const M = mahSt;
+      // as portas passam no passo da música: uma por compasso no BPM da faixa, mais rápido
+      // quando a música está intensa, e cada kick dá um empurrão que sobe e desce macio
+      M.bpmS = (M.bpmS ?? 120) + ((mus.bpm || 120) - (M.bpmS ?? 120)) * 0.02;
+      if (beat) M.push = 1;
+      M.push = (M.push ?? 0) * 0.93;
+      M.pushS = (M.pushS ?? 0) + (M.push - (M.pushS ?? 0)) * 0.25;
+      const doors = (M.bpmS / 240) * (0.7 + (mus.inten ?? 0.5) * 0.6) * (0.6 + 0.85 * M.pushS);
+      pm.own = (doors / 0.13) / 60;
       if (!M.last && !M.next) mahPick();
       if (beat && mus.beats - M.picked >= 32) mahPick();
       if (mus.state === "drop" && t - mus.dropT < 0.02) mahPick();
@@ -6677,11 +6690,21 @@ function animate() {
     camera.lookAt(0, 0, 0);
   } else if (m.group === portalGroup) {
     portalUniforms.uTime.value = t;
-    portalUniforms.uTravel.value += 0.035 + bass * 0.14;
-    portalUniforms.uBass.value += (bass - portalUniforms.uBass.value) * 0.2;
-    portalUniforms.uMid.value += (mid - portalUniforms.uMid.value) * 0.15;
+    // voo fluido: a velocidade muda devagar (antes pulava com cada grave e a câmera dava
+    // tranco na curva), anda pelo tempo real (não por quadro, então não engasga se o
+    // quadro atrasa), e a forma do túnel respira com o grave amortecido
+    const P = (portalUniforms.st ||= { vel: 0.05, last: t, beatT: 0 });
+    const dtS = Math.min(2.5, Math.max(0.3, (t - P.last) * 60));
+    P.last = t;
+    P.vel += (0.045 + bass * 0.085 - P.vel) * 0.035;
+    portalUniforms.uTravel.value += P.vel * dtS;
+    portalUniforms.uBass.value += (bass - portalUniforms.uBass.value) * 0.06;
+    portalUniforms.uMid.value += (mid - portalUniforms.uMid.value) * 0.08;
     portalUniforms.uHigh.value += (high - portalUniforms.uHigh.value) * 0.3;
-    portalBeat = beat ? 1 : portalBeat * 0.9;
+    // o brilho do kick sobe em rampa curta em vez de estalar
+    if (beat) P.beatT = 1;
+    P.beatT *= 0.9;
+    portalBeat += (P.beatT - portalBeat) * 0.35;
     portalUniforms.uBeat.value = portalBeat;
   } else {
     const pos = lisGeo.attributes.position;
