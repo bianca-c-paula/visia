@@ -41,7 +41,7 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 
 | Tecla | O que faz |
 |---|---|
-| `1`–`9`, `0`, `[`, `]`, `Z`, `X`, `V`, `B`, `N`, `Y`, `U`, `I`, `O`, `L` | escolhe o visual |
+| `1`–`9`, `0`, `[`, `]`, `Z`, `X`, `V`, `B`, `N`, `Y`, `U`, `I`, `O`, `L`, `J` | escolhe o visual |
 | `6` de novo (no tarô) | vira a carta |
 | `=` / `-` | multiplica a tela (2, 4, 8 … até 4096 telas espelhadas) / divide |
 | `A` | multiplicador automático: muda o número de telas a cada 8 batidas |
@@ -58,9 +58,9 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 | `H` | esconde/mostra o painel de comandos |
 | `Q` | sair |
 
-**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · mata · buda · catedral · devi · tribal · irezumi · fera
+**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · mata · buda · catedral · devi · tribal · irezumi · fera · surreal
 
-**Imagens suas:** arquivos postos na pasta de imagens (Mac: `~/Library/Application Support/Visia/images`) entram pelo começo do nome: `mata-` (floresta; havendo as suas, só elas são usadas), `tribal-`, `irezumi-`, `buda-`, `kali-` e `fogo-` (chamas em fundo claro ou xadrez; viram o arco de fogo da Kali e as chamas do irezumi).
+**Imagens suas:** arquivos postos na pasta de imagens (Mac: `~/Library/Application Support/Visia/images`) entram pelo começo do nome: `mata-` (floresta; havendo as suas, só elas são usadas), `tribal-`, `irezumi-`, `buda-`, `kali-`, `fera-`, `surreal-` (o visual surreal só existe com ilustrações suas) e `fogo-` (chamas em fundo claro ou xadrez; viram o arco de fogo da Kali e as chamas do irezumi).
 
 ### Suas imagens no tarô
 
@@ -95,6 +95,6 @@ Visia listens to whatever is playing on your computer and draws in real time: fr
 - **Mac (macOS 13+):** install [BlackHole 2ch](https://existential.audio/blackhole/), unzip `Visia-mac.zip`, move Visia to Applications. The app is not notarized: on first launch go to **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/Visia.app`). Allow microphone access; it only reads BlackHole. While open, Visia creates a "Visia (som + visual)" output (your speakers + BlackHole) and restores your audio settings when it quits.
 - **Windows 10/11:** run `Visia-Setup-x.y.z.exe`. If SmartScreen warns, choose **More info → Run anyway**. System audio is captured directly, no driver needed.
 
-**Keys:** `1`–`0`, `[`, `]`, `Z`, `X`, `V`, `B`, `N`, `Y`, `U`, `I`, `O`, `L` visuals · `6` again flips the tarot card · `=`/`-` multiply/divide screens · `A` auto-multiply · `T` acid trails · `W` melt · `M` next · `C` colors · `K` symmetry · `P` performance mode (clean output + auto-VJ) · `G` glitch · `F` fullscreen · `Q` quit.
+**Keys:** `1`–`0`, `[`, `]`, `Z`, `X`, `V`, `B`, `N`, `Y`, `U`, `I`, `O`, `L`, `J` visuals · `6` again flips the tarot card · `=`/`-` multiply/divide screens · `A` auto-multiply · `T` acid trails · `W` melt · `M` next · `C` colors · `K` symmetry · `P` performance mode (clean output + auto-VJ) · `G` glitch · `F` fullscreen · `Q` quit.
 
 Code: MIT © Bianca Melo. Images: public domain / CC0, see [CREDITS.md](CREDITS.md).

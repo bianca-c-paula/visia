@@ -105,7 +105,7 @@ setPalette(0, true);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "O", "L"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "O", "L", "J"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -2124,6 +2124,11 @@ function addImage(url) {
       tx.userData.name = name;
       if (name.startsWith("kali-")) {
         (tarotPools.kalifull ||= []).push(tx);
+        return;
+      }
+      if (name.startsWith("surreal-")) {
+        tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
+        (tarotPools.surreal ||= []).push(tx);
         return;
       }
       if (name.startsWith("fera-")) {
@@ -4866,6 +4871,116 @@ function ferPick() {
   ferSt.last = tx;
   ferSt.picked = mus.beats;
 }
+
+// surreal: ilustrações da própria pessoa (arquivos "surreal-*"; o app não traz nenhuma).
+// Uma é o mundo de base, firme. Janelas com moldura e um cubo de vidro girando flutuam
+// por cima: dentro deles se vê outra das ilustrações, invertida. Estrelas pretas de
+// espinho crescem com o som.
+const surMode = makePsy(`
+  uniform sampler2D uA; uniform float uAspA; uniform sampler2D uAn; uniform float uAspAn; uniform sampler2D uB; uniform float uAspB;
+  uniform float uMix; uniform float uHas; uniform float uEn;
+  float sh1(float x){ return fract(sin(x * 127.1) * 43758.5453); }
+  float sh2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float sn(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(sh2(i), sh2(i + vec2(1, 0)), f.x), mix(sh2(i + vec2(0, 1)), sh2(i + vec2(1, 1)), f.x), f.y);
+  }
+  float seg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+  vec2 cover(vec2 p, float asp, float pan){
+    float sa = uRes.x / uRes.y;
+    if (asp < sa) { float hgt = sa / asp; return vec2(p.x / sa + 0.5, p.y / hgt + 0.5 + (0.5 - 0.5 / hgt) * pan); }
+    return vec2(p.x / asp + 0.5 + (0.5 - 0.5 * sa / asp) * pan, p.y + 0.5);
+  }
+  vec3 img(sampler2D t, float asp, vec2 p, float pan){ return texture2D(t, clamp(cover(p, asp, pan), 0.0, 1.0)).rgb; }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    if (uHas < 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    float px = 1.5 / uRes.y;
+    float pan = sin(uTime * 0.03) * 0.85;
+    // o mundo de base: a ilustração inteira, firme, passeando devagar
+    vec3 col = img(uA, uAspA, uv, pan);
+    if (uMix < 0.999) {
+      vec3 nx = img(uAn, uAspAn, uv, pan);
+      float gm = sn(uv * 2.5 + 3.0) * 0.55 + sn(uv * 7.0 - 1.0) * 0.3 + sn(uv * 19.0) * 0.15;
+      col = mix(col, nx, smoothstep(-0.12, 0.12, uMix * 1.3 - 0.15 - gm));
+    }
+    vec3 bone = vec3(0.93, 0.87, 0.72), ink = vec3(0.04, 0.03, 0.07);
+    // janelas flutuando: dentro de cada uma se vê o outro mundo, de cabeça pra baixo
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      float amp = fft(0.04 + fi * 0.17);
+      vec2 c = vec2(sin(uTime * (0.07 + fi * 0.021) + fi * 2.1) * 0.62, cos(uTime * (0.06 + fi * 0.017) + fi * 1.3) * 0.3);
+      float size = (0.11 + 0.05 * sh1(fi + 3.0)) * (1.0 + amp * 0.35);
+      vec2 q = rot(sin(uTime * 0.11 + fi * 1.7) * 0.5 + fi) * (uv - c);
+      vec2 hs = size * vec2(0.72, 1.0);
+      vec2 d = abs(q) - hs;
+      float sd = max(d.x, d.y);
+      if (sd < 0.014) {
+        // o outro mundo, invertido e com paralaxe própria
+        vec2 wp = vec2(q.x, -q.y) * 1.6 + c * 0.5 + vec2(0.0, sin(uTime * 0.05 + fi) * 0.2);
+        vec3 w = img(uB, uAspB, wp, -pan);
+        // reflexo de vidro atravessando
+        w += vec3(1.0) * smoothstep(0.03, 0.0, abs(q.x + q.y * 0.6 - sin(uTime * 0.4 + fi * 2.0) * size * 2.0)) * 0.18;
+        col = mix(col, w, smoothstep(0.0, -px, sd));
+        // moldura dourada com fio preto
+        float fr = smoothstep(0.014, 0.012, sd) * smoothstep(-0.002, 0.0, sd);
+        col = mix(col, mix(vec3(0.85, 0.55, 0.2), bone, 0.3 + amp * 0.5), fr);
+        col = mix(col, ink, smoothstep(px * 2.0, px, abs(sd - 0.014)) + smoothstep(px * 2.0, px, abs(sd)));
+      }
+    }
+    // cubo de vidro girando: a silhueta dele é outra janela pro outro mundo
+    {
+      vec2 c = vec2(cos(uTime * 0.05) * 0.5, 0.18 + sin(uTime * 0.08) * 0.14);
+      float s = 0.13 * (1.0 + fft(0.5) * 0.3);
+      float ay = uTime * 0.23, ax = 0.6 + sin(uTime * 0.13) * 0.3;
+      // os três eixos do cubo girado, vistos de frente
+      vec3 ex = vec3(cos(ay), 0.0, -sin(ay)), ez = vec3(sin(ay), 0.0, cos(ay)), ey = vec3(0.0, 1.0, 0.0);
+      vec2 g0 = vec2(ex.x, ex.y * cos(ax) - ex.z * sin(ax)) * s;
+      vec2 g1 = vec2(ey.x, ey.y * cos(ax) - ey.z * sin(ax)) * s;
+      vec2 g2 = vec2(ez.x, ez.y * cos(ax) - ez.z * sin(ax)) * s;
+      vec2 p = uv - c;
+      float inside = 1.0;
+      for (int k = 0; k < 3; k++) {
+        vec2 g = k == 0 ? g0 : (k == 1 ? g1 : g2);
+        vec2 n = vec2(-g.y, g.x);
+        float lim = abs(dot(n, g0)) + abs(dot(n, g1)) + abs(dot(n, g2));
+        inside *= step(abs(dot(n, p)), lim);
+      }
+      if (inside > 0.5) {
+        vec3 w = img(uB, uAspB, vec2(p.x, -p.y) * 2.2 + c * 0.3, pan);
+        col = mix(col, w * 0.9 + vec3(0.6, 0.8, 1.0) * 0.1, 0.92);
+      }
+      // as doze arestas
+      float ed = 1.0;
+      for (int a = 0; a < 3; a++) {
+        vec2 g = a == 0 ? g0 : (a == 1 ? g1 : g2);
+        vec2 h1 = a == 0 ? g1 : g0;
+        vec2 h2 = a == 2 ? g1 : g2;
+        for (int sgn = 0; sgn < 4; sgn++) {
+          vec2 o = h1 * (mod(float(sgn), 2.0) < 0.5 ? 1.0 : -1.0) + h2 * (sgn < 2 ? 1.0 : -1.0);
+          ed = min(ed, seg(p, o - g, o + g));
+        }
+      }
+      col = mix(col, vec3(0.9, 0.97, 1.0), smoothstep(px * 2.2, px * 0.6, ed) * 0.85);
+    }
+    // estrelas pretas de espinho, cada uma crescendo com uma faixa do som
+    for (int i = 0; i < 5; i++) {
+      float fi = float(i);
+      vec2 c = vec2((sh1(fi * 3.1 + 1.0) - 0.5) * 1.5, 0.12 + sh1(fi * 5.7 + 2.0) * 0.34);
+      vec2 q = uv - c;
+      float r = length(q), a = atan(q.y, q.x) + uTime * 0.1 * (sh1(fi) - 0.5);
+      float amp = fft(0.03 + sh1(fi + 9.0) * 0.6);
+      float core = 0.012 + 0.008 * sh1(fi + 4.0);
+      float spike = core + (0.05 + amp * 0.12) * pow(abs(cos(a * 4.0)), 60.0) + (0.02 + amp * 0.05) * pow(abs(sin(a * 4.0)), 90.0);
+      col = mix(col, ink, smoothstep(px, -px, r - spike));
+      col += vec3(1.0) * smoothstep(0.004, 0.0, length(q - vec2(-0.004, 0.004))) * 0.6;
+    }
+    col *= 1.0 - 0.25 * dot(uv, uv);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(surMode.u, { uA: { value: null }, uAspA: { value: 0.7 }, uAn: { value: null }, uAspAn: { value: 0.7 }, uB: { value: null }, uAspB: { value: 0.7 }, uMix: { value: 1 }, uHas: { value: 0 }, uEn: { value: 0 } });
+const surSt = { picked: -99, i: 0 };
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -5310,6 +5425,7 @@ const MODES = [
   { name: "tribal", group: triMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
   { name: "irezumi", group: ireMode.group, after: false, bloomStrength: 0.1, sym: false, calm: true },
   { name: "fera", group: ferMode.group, after: false, bloomStrength: 0.14, sym: false, calm: true },
+  { name: "surreal", group: surMode.group, after: false, bloomStrength: 0.08, sym: false, calm: true, needs: "surreal" },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group, catMode.group]) {
@@ -5366,7 +5482,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "o", "l"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "o", "l", "j"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -5438,7 +5554,7 @@ const saveAuto = () => {
   } catch {}
 };
 // desmarcado = fora da rotação (o que não está na lista conta como dentro)
-const modeAllowed = (m) => autoCfg.modes[m.name] !== false && !(m.group === mtaMode.group && !(tarotPools.mata || []).length);
+const modeAllowed = (m) => autoCfg.modes[m.name] !== false && !(m.group === mtaMode.group && !(tarotPools.mata || []).length) && !(m.needs && !(tarotPools[m.needs] || []).length);
 const palAllowed = (p) => autoCfg.pals[p.name] !== false;
 // os últimos visuais mostrados não voltam logo: a sequência não se repete
 const recentModes = [];
@@ -5563,7 +5679,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   mu.uTilePop.value *= 0.9;
   mu.uT.value = t;
   // respiro acompanha os médios; giro de cor oscila devagar e dá a volta inteira depois do drop
-  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group].includes(MODES[mode].group);
+  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group, surMode.group].includes(MODES[mode].group);
   const warpT = (figMode ? 0.12 : 0.3 + mid * 0.5) + warpBoost * 0.9;
   mu.uWarp.value += (warpT - mu.uWarp.value) * 0.05;
   const sinceDrop = t - mus.dropT;
@@ -5575,7 +5691,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   const melting = festa && trans.phase !== "none";
   const trailT = melting ? 1 : Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
   tu.uAmt.value += (trailT - tu.uAmt.value) * 0.08;
-  const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group].includes(MODES[mode].group);
+  const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group, surMode.group].includes(MODES[mode].group);
   // a tela inteira não pulsa mais junto no kick (a pedido): quem pulsa são os objetos
   // de cada visual. Fica só um resto mínimo de zoom
   const soft = 0.12;
@@ -6081,6 +6197,37 @@ function animate() {
         u.uFigIn.value = Math.min(1, u.uFigIn.value + 0.03);
       }
     }
+    if (pm === surMode) {
+      const all = tarotPools.surreal || [];
+      const at = (k) => all[((k % all.length) + all.length) % all.length];
+      const put = (key, aspKey, tx) => {
+        u[key].value = tx;
+        u[aspKey].value = tx.userData.aspect;
+      };
+      if (u.uHas.value < 0.5 && all.length) {
+        put("uA", "uAspA", at(0));
+        put("uAn", "uAspAn", at(0));
+        put("uB", "uAspB", at(1));
+        u.uHas.value = 1;
+        surSt.picked = mus.beats;
+      }
+      // a cada 64 batidas o mundo das janelas vira o mundo de base (em manchas, sem
+      // corte) e as janelas passam a mostrar o seguinte
+      if (u.uHas.value > 0.5 && all.length > 1 && u.uMix.value >= 1 && beat && mus.beats - surSt.picked >= 64) {
+        surSt.i++;
+        put("uAn", "uAspAn", at(surSt.i));
+        u.uMix.value = 0;
+        surSt.picked = mus.beats;
+      }
+      if (u.uMix.value < 1) {
+        u.uMix.value = Math.min(1, u.uMix.value + 0.002);
+        if (u.uMix.value >= 1) {
+          put("uA", "uAspA", u.uAn.value);
+          put("uB", "uAspB", at(surSt.i + 1));
+        }
+      }
+      u.uEn.value += (bass * 0.6 + mid * 0.4 - u.uEn.value) * 0.03;
+    }
     if (pm === ferMode) {
       if (u.uHas.value < 0.5) ferPick();
       if (u.uMix.value >= 1 && beat && mus.beats - ferSt.picked >= 64) ferPick();
@@ -6438,7 +6585,7 @@ function animate() {
       chip("E", "espelhar telas", tileMirror) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I O L")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I O L J")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;
