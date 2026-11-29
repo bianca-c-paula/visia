@@ -3132,7 +3132,7 @@ const geoSt = { i: 0, tw: new THREE.Vector2(1, 1), rose: 0.12 };
 //  · espelhos pros lados, enchendo a tela de Kalis
 //  · o mundo em cacos: trinca a cada kick, explode no drop e se refaz
 const kalMode = makePsy(`
-  uniform sampler2D uImg; uniform float uAsp; uniform float uHas; uniform float uShatter; uniform float uZoom; uniform vec2 uPiv;
+  uniform sampler2D uImg; uniform float uAsp; uniform float uHas; uniform float uShatter; uniform float uZoom; uniform vec2 uPiv; uniform float uFace;
   vec2 kh2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
   // a litografia, com as cores acordadas; pros lados ela se repete espelhada
   vec3 pic(vec2 p){
@@ -3171,20 +3171,33 @@ const kalMode = makePsy(`
     float f = fract(uZoom);
     f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     vec3 col = vec3(0.0);
-    for (int k = 0; k < 4; k++) {
-      float s = pow(3.0, f - float(k));
-      vec2 q = (p - uPiv) / s + uPiv;
-      vec3 c = pic(q);
-      float al = k == 0 ? 1.0 : smoothstep(0.47 * s, 0.33 * s, length((p - uPiv) * vec2(1.2, 1.0)));
-      // a mais funda nasce do escuro, a mais de fora some ao passar
-      if (k == 3) al *= f;
-      col = mix(col, c, al);
-      // anel de brasa na borda de cada janela
-      if (k > 0) col += mix(vec3(1.0, 0.15, 0.05), uv3(0.1), 0.4) * exp(-abs(length((p - uPiv) * vec2(1.2, 1.0)) - 0.4 * s) * 60.0 / max(s, 0.2)) * (0.35 + uBeat * 0.6) * (k == 3 ? f : 1.0);
+    float s0 = pow(3.0, f);
+    if (uFace < 0.5) {
+      // versão original: quatro cópias aninhadas, janela dentro de janela
+      for (int k = 0; k < 4; k++) {
+        float s = pow(3.0, f - float(k));
+        vec2 q = (p - uPiv) / s + uPiv;
+        float al = k == 0 ? 1.0 : smoothstep(0.47 * s, 0.33 * s, length((p - uPiv) * vec2(1.2, 1.0)));
+        if (k == 3) al *= f;
+        col = mix(col, pic(q), al);
+        if (k > 0) col += mix(vec3(1.0, 0.15, 0.05), uv3(0.1), 0.4) * exp(-abs(length((p - uPiv) * vec2(1.2, 1.0)) - 0.4 * s) * 60.0 / max(s, 0.2)) * (0.35 + uBeat * 0.6) * (k == 3 ? f : 1.0);
+      }
+    } else {
+      // versão "rosto à mostra": a câmera chega perto do rosto, e a próxima imagem
+      // só nasce do terceiro olho no fim do mergulho
+      col = pic((p - uPiv) / s0 + uPiv);
+      float born = smoothstep(0.6, 0.92, f);
+      if (born > 0.0) {
+        float s1 = pow(3.0, f - 1.0);
+        float rad = 0.4 * s1 * (1.0 + 4.0 * smoothstep(0.82, 1.0, f));
+        float dd = length((p - uPiv) * vec2(1.2, 1.0));
+        float al = smoothstep(rad, rad * 0.72, dd) * born;
+        col = mix(col, pic((p - uPiv) / s1 + uPiv), al);
+        col += mix(vec3(1.0, 0.15, 0.05), uv3(0.1), 0.4) * exp(-abs(dd - rad * 0.9) * 50.0) * (0.4 + uBeat * 0.6) * born * (1.0 - smoothstep(0.9, 1.0, f));
+      }
     }
     // cores se separam quando o mundo quebra
     if (amt > 0.02) {
-      float s0 = pow(3.0, f);
       col.r = mix(col.r, pic((p - uPiv + vec2(amt * 0.03, 0.0)) / s0 + uPiv).r, 0.6);
       col.b = mix(col.b, pic((p - uPiv - vec2(amt * 0.03, 0.0)) / s0 + uPiv).b, 0.6);
     }
@@ -3196,7 +3209,7 @@ const kalMode = makePsy(`
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(kalMode.u, { uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uShatter: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.24) } });
+Object.assign(kalMode.u, { uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uShatter: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.24) }, uFace: { value: 1 } });
 const kalSt = { shatter: 0, last: null, picked: -99, dir: 1 };
 function kalPick() {
   const all = tarotPools.kalifull || [];
@@ -3609,6 +3622,8 @@ addEventListener("keydown", (e) => {
   const ki = MODE_KEYS.indexOf(e.key.toLowerCase());
   if (ki >= 0 && ki < MODES.length) {
     if (ki === mode && MODES[mode].group === tarotGroup) tarotFlip();
+    // na kali, a mesma tecla alterna entre a versão original e a de rosto à mostra
+    else if (ki === mode && MODES[mode].group === kalMode.group) kalMode.u.uFace.value = 1 - kalMode.u.uFace.value;
     else setMode(ki);
   }
   if (e.key === "m" || e.key === "M") {
