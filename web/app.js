@@ -5504,12 +5504,11 @@ const MODES = [
   { name: "catedral", group: gotMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
   { name: "devi", group: devMode.group, after: false, bloomStrength: 0.25, sym: false, calm: false },
   { name: "tribal", group: triMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
-  { name: "irezumi", group: ireMode.group, after: false, bloomStrength: 0.1, sym: false, calm: true },
   { name: "fera", group: ferMode.group, after: false, bloomStrength: 0.14, sym: false, calm: true },
   { name: "surreal", group: surMode.group, after: false, bloomStrength: 0.08, sym: false, calm: true, needs: "surreal" },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
-for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group, catMode.group]) {
+for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group, catMode.group, ireMode.group]) {
   g.visible = false;
   g.parent?.remove(g);
 }
@@ -5638,7 +5637,7 @@ if (IS_TOUCH) {
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "o", "l", "j"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "l", "j"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -6799,7 +6798,7 @@ function animate() {
       chip("E", "espelhar telas", tileMirror) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I O L J")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I L J")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;
