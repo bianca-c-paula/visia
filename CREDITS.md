@@ -38,9 +38,6 @@ As imagens incluídas são de domínio público ou CC0, exceto as marcadas CC BY
 | `cma-krishna-1989-339.jpg` | Cleveland Museum of Art, Krishna summoning the cows (c. 1780–90), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1989.339/1989.339_web.jpg) |
 | `cma-lakshmi-2003-132.jpg` | Cleveland Museum of Art, Vishnu and Lakshmi (c. 1890), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.132/2003.132_web.jpg) |
 | `cma-lotus-1999-221.jpg` | Cleveland Museum of Art, Mirror with Lotus and Mantra (1271–1368), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1999.221/1999.221_web.jpg) |
-| `cma-marble-head-1925-945.jpg` | Cleveland Museum of Art, Relief Portrait Head of the Emperor Balbinus (c. 238 CE), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1925.945/1925.945_web.jpg) |
-| `cma-marble-head-1929-998.jpg` | Cleveland Museum of Art, Portrait Head of Emperor Vespasian, Recut from Head of Nero (64–79 CE), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1929.998/1929.998_web.jpg) |
-| `cma-marble-head-1947-188.jpg` | Cleveland Museum of Art, Portrait Head of a Youth (1–100 CE), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1947.188/1947.188_web.jpg) |
 | `cma-mask-1935-304.jpg` | Cleveland Museum of Art, Mask (Bwoom) (mid- to late 1800s), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1935.304/1935.304_web.jpg) |
 | `cma-mask-1969-2.jpg` | Cleveland Museum of Art, Buffalo Mask (early to mid-1900s), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1969.2/1969.2_web.jpg) |
 | `cma-mask-2004-84.jpg` | Cleveland Museum of Art, Helmet Mask (mid- to late 1800s), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2004.84/2004.84_web.jpg) |

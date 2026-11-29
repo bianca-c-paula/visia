@@ -126,7 +126,7 @@ const renderer = new THREE.WebGLRenderer({
 // controles na tela e som pelo microfone a partir do primeiro toque
 const IS_TOUCH = !IS_ELECTRON && (matchMedia("(pointer: coarse)").matches || /[?&]touch\b/.test(location.search));
 if (IS_TOUCH) document.documentElement.classList.add("touch");
-const perf = { max: Math.min(devicePixelRatio, IS_TOUCH ? 1.25 : 1.5), ratio: Math.min(devicePixelRatio, IS_TOUCH ? 1.0 : 1.5), avg: 16.7, last: 0 };
+const perf = { max: Math.min(devicePixelRatio, IS_TOUCH ? 1.25 : 1.5), ratio: Math.min(devicePixelRatio, IS_TOUCH ? 1.0 : 1.2), avg: 16.7, last: 0 };
 renderer.setPixelRatio(perf.ratio);
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
@@ -4408,7 +4408,12 @@ const gotMode = makePsy(`
     vec3 x = texture2D(tex, t).rgb;
     x = clamp((x - 0.06) / 0.8, 0.0, 1.0);
     float l = dot(x, vec3(0.299, 0.587, 0.114));
-    return clamp(mix(vec3(l), x, 1.6), 0.0, 1.2) * smoothstep(0.62, 0.5, length(q));
+    // duotom: o chumbo e o vidro escuro numa cor da paleta, o vidro claro na oposta.
+    // Os cacos de cor diferente continuam distintos pelo tom, não pelo arco-íris
+    float warm = clamp((x.r - x.b) * 1.5 + 0.5, 0.0, 1.0);
+    float dt = smoothstep(0.18, 0.7, l * 0.75 + warm * 0.25);
+    vec3 duo = mix(uv3(0.62) * 0.4, uv3(0.08) * 1.25, dt) * (0.25 + 1.0 * l);
+    return duo * smoothstep(0.62, 0.5, length(q));
   }
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
@@ -6711,26 +6716,32 @@ function animate() {
   const nowMs = performance.now();
   if (perf.last) perf.avg += (Math.min(100, nowMs - perf.last) - perf.avg) * 0.03;
   perf.last = nowMs;
-  // Só desce. Cada visual guarda o teto que aguentou e volta nele quando é escolhido de
-  // novo; subir no meio do visual fazia a resolução ficar indo e voltando sem parar
+  // Regras pra não travar nem piscar (cada troca de resolução recria os buffers):
+  //  · trocar de visual NÃO mexe na resolução, a não ser que esse visual já tenha um
+  //    nível conhecido (aí vai direto nele, uma vez só)
+  //  · dentro do visual só desce, e desce de uma vez pro nível certo, não em degraus
+  //  · ao sair de um visual que rodou liso, guarda o nível dele
   perf.caps ||= {};
   const mName = MODES[mode].name;
   if (perf.mode !== mName) {
+    if (perf.mode && perf.avg < 19 && frame > perf.settle) perf.caps[perf.mode] = perf.ratio;
     perf.mode = mName;
-    perf.settle = frame + 150;
-    const want = perf.caps[mName] ?? perf.max;
-    if (want !== perf.ratio) {
+    perf.settle = frame + 180;
+    const want = perf.caps[mName] ?? perf.ratio;
+    if (Math.abs(want - perf.ratio) > 0.04) {
       perf.ratio = want;
       renderer.setPixelRatio(want);
       composer.setPixelRatio(want);
     }
     perf.avg = 16.7;
   }
-  if (frame % 90 === 0 && frame > 180 && frame > perf.settle) {
+  if (frame % 120 === 0 && frame > 240 && frame > perf.settle) {
     let r = perf.ratio;
-    if (perf.avg > 21.5) r = Math.max(0.5, r - 0.15);
-    if (r !== perf.ratio) {
+    // o custo cresce com o quadrado da resolução: calcula o nível que daria ~55 fps
+    if (perf.avg > 21.5) r = Math.max(0.5, Math.round(r * Math.sqrt(18 / perf.avg) * 20) / 20);
+    if (r < perf.ratio - 0.04) {
       perf.caps[mName] = r;
+      perf.settle = frame + 240;
       perf.ratio = r;
       renderer.setPixelRatio(r);
       composer.setPixelRatio(r);
