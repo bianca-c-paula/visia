@@ -105,7 +105,7 @@ setPalette(0, true);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -2126,6 +2126,24 @@ function addImage(url) {
         (tarotPools.kalifull ||= []).push(tx);
         return;
       }
+      if (name.startsWith("tribal-")) {
+        const asp = tx.userData.aspect;
+        let out = tx, oval = 1;
+        try {
+          const co = name.includes("-ref-") ? { frac: 1, tex: { dispose() {} } } : cutout(tx.image, 0);
+          // recorte que deu certo tira o fundo; se ficou quase tudo, é imagem com cenário
+          if (co.frac < 0.8) {
+            tx.dispose();
+            out = co.tex;
+            oval = 0;
+          } else co.tex.dispose();
+        } catch {}
+        out.userData.aspect = asp;
+        out.userData.oval = oval;
+        out.userData.name = name;
+        (tarotPools.tribal ||= []).push(out);
+        return;
+      }
       if (name.startsWith("gotico-")) {
         tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
         (tarotPools[name.includes("cologne-cathedral-0006") ? "gotFac" : "gotRose"] ||= []).push(tx);
@@ -3295,8 +3313,78 @@ const geoSt = { i: 0, tw: new THREE.Vector2(1, 1), rose: 0.12 };
 //  · um mergulho infinito pra dentro do terceiro olho (a imagem dentro da imagem)
 //  · espelhos pros lados, enchendo a tela de Kalis
 //  · o mundo em cacos: trinca a cada kick, explode no drop e se refaz
+const flameCv = document.createElement("canvas");
+flameCv.width = 256;
+flameCv.height = 512;
+{
+  const g = flameCv.getContext("2d");
+  g.fillStyle = "#000";
+  g.fillRect(0, 0, 256, 512);
+  // uma língua de fogo: corpo largo embaixo, cintura, ponta fina que enrola pra direita,
+  // e duas línguas menores saindo do lado, cada uma com a sua voluta
+  const body = () => {
+    g.beginPath();
+    g.moveTo(40, 512);
+    g.bezierCurveTo(8, 430, 70, 392, 62, 330);
+    g.bezierCurveTo(56, 286, 20, 262, 44, 214);
+    g.bezierCurveTo(46, 250, 78, 262, 92, 232);
+    g.bezierCurveTo(112, 190, 84, 150, 110, 104);
+    g.bezierCurveTo(124, 78, 150, 52, 176, 8);
+    g.bezierCurveTo(170, 60, 146, 96, 150, 140);
+    g.bezierCurveTo(154, 178, 186, 190, 178, 232);
+    g.bezierCurveTo(196, 214, 222, 196, 236, 150);
+    g.bezierCurveTo(238, 210, 214, 252, 190, 290);
+    g.bezierCurveTo(172, 320, 196, 352, 226, 330);
+    g.bezierCurveTo(214, 380, 176, 396, 190, 440);
+    g.bezierCurveTo(198, 468, 214, 490, 212, 512);
+    g.closePath();
+  };
+  body();
+  g.fillStyle = "rgb(255,0,0)";
+  g.fill();
+  // luz no miolo: um reflexo fino acompanhando a curva, como no desenho de tatuagem
+  g.save();
+  body();
+  g.clip();
+  g.lineCap = "round";
+  g.strokeStyle = "rgb(255,0,255)";
+  g.lineWidth = 16;
+  g.beginPath();
+  g.moveTo(120, 500);
+  g.bezierCurveTo(96, 420, 134, 360, 122, 300);
+  g.bezierCurveTo(112, 250, 136, 200, 128, 150);
+  g.stroke();
+  g.lineWidth = 9;
+  g.beginPath();
+  g.moveTo(196, 300);
+  g.bezierCurveTo(206, 270, 218, 240, 224, 210);
+  g.stroke();
+  g.restore();
+  // fio preto fino e firme
+  body();
+  g.globalCompositeOperation = "lighter";
+  g.strokeStyle = "rgb(0,255,0)";
+  g.lineWidth = 7;
+  g.lineJoin = "round";
+  g.stroke();
+  // volutas por dentro: dois riscos em caracol
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(70, 470);
+  g.bezierCurveTo(96, 452, 100, 420, 78, 410);
+  g.bezierCurveTo(62, 404, 54, 424, 68, 432);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(168, 470);
+  g.bezierCurveTo(150, 446, 156, 418, 176, 414);
+  g.stroke();
+  g.globalCompositeOperation = "source-over";
+}
+const flameTex = new THREE.CanvasTexture(flameCv);
+flameTex.minFilter = THREE.LinearMipmapLinearFilter;
+flameTex.generateMipmaps = true;
 const kalMode = makePsy(`
-  uniform sampler2D uImg; uniform float uAsp; uniform float uHas; uniform float uShatter; uniform float uZoom; uniform vec2 uPiv; uniform float uFace; uniform float uFan;
+  uniform sampler2D uImg; uniform float uAsp; uniform float uHas; uniform float uShatter; uniform float uZoom; uniform vec2 uPiv; uniform float uFace; uniform float uFan; uniform sampler2D uFlame;
   vec2 kh2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
   float kn(vec2 p){
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -3351,7 +3439,8 @@ const kalMode = makePsy(`
     float f = fract(uZoom);
     f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     vec3 col = vec3(0.0);
-    float fireD = -1.0, firePx = 0.01, fireGate = 0.0;
+    vec2 fireUV = vec2(0.0, -1.0);
+    float fireGate = 0.0;
     float s0 = pow(3.0, f);
     if (uFace < 0.5) {
       // versão original: quatro cópias aninhadas, janela dentro de janela
@@ -3389,22 +3478,19 @@ const kalMode = makePsy(`
         float dd = length((p - uPiv) * vec2(1.2, 1.0));
         float al = smoothstep(rad, rad * 0.72, dd) * born;
         col = mix(col, pic((p - uPiv) / s1 + uPiv), al);
-        // arco de fogo desenhado, de tatuagem japonesa: línguas pontudas que se curvam
-        // pro lado enquanto sobem. Só guarda a forma aqui; a tinta vai no fim, por cima de tudo
+        // arco de fogo de tatuagem japonesa: a mesma chama desenhada à mão, carimbada em
+        // volta do arco. Cada uma tem a sua altura, balança de leve e uma sim, uma não, é
+        // espelhada. Só guarda as coordenadas aqui; a tinta vai no fim, por cima de tudo
         vec2 dv = (p - uPiv) * vec2(1.2, 1.0);
         float ang = atan(dv.y, dv.x);
-        float outw = (dd - rad * 0.92) / max(rad, 0.02);
-        float sw = ang * 9.0 + outw * 3.2 + sin(outw * 6.0 - uTime * 1.4) * 0.45 - uTime * 0.3;
-        float w = 0.5 + 0.5 * sin(sw);
-        float tid = floor(sw / (2.0 * PI));
-        float lick = 0.5 + 0.28 * sin(uTime * 2.3 + tid * 2.4) + 0.18 * sin(tid * 7.1) + uBeat * 0.18;
-        // altura da chama nesse ângulo: alta no meio da língua, zero entre elas
-        float H = lick * (0.12 + 0.88 * pow(w, 2.2));
-        // segunda fileira, menor e defasada, pra encher o arco
-        float w2 = 0.5 + 0.5 * sin(sw * 1.0 + 3.3 + outw * 1.5);
-        H = max(H, lick * 0.55 * pow(w2, 3.0));
-        fireD = H - max(outw, 0.0) - max(-outw, 0.0) * 6.0;
-        firePx = 0.01 / max(rad, 0.05);
+        float sec = (ang + uTime * 0.05) / (2.0 * PI) * 12.0;
+        float tid = floor(sec);
+        float hgt = 0.62 + 0.25 * sin(tid * 2.4 + uTime * 1.1) + 0.16 * sin(tid * 7.1) + uBeat * 0.1;
+        float fy = (dd - rad * 0.88) / max(rad * hgt, 0.01);
+        float fxx = fract(sec);
+        if (mod(tid, 2.0) > 0.5) fxx = 1.0 - fxx;
+        fxx += 0.05 * sin(fy * 3.0 - uTime * 2.0 + tid) * fy;
+        fireUV = vec2(0.06 + fxx * 0.88, fy);
         fireGate = born * (1.0 - smoothstep(0.93, 1.0, f));
       }
     }
@@ -3428,11 +3514,18 @@ const kalMode = makePsy(`
     col = mix(col, duo, 0.72);
     col *= 0.9 + uBeat * 0.12;
     // a tinta do arco de fogo: vermelho chapado com fio preto, sempre vermelho
-    if (fireGate > 0.0) col = mix(col, irezumi(col, fireD, firePx), fireGate);
+    if (fireGate > 0.0 && fireUV.y > 0.0 && fireUV.y < 1.0) {
+      vec3 ft = texture2D(uFlame, vec2(fireUV.x, fireUV.y)).rgb;
+      vec3 ink = mix(vec3(0.7, 0.04, 0.04), vec3(0.96, 0.12, 0.07), smoothstep(0.0, 0.5, fireUV.y));
+      ink = mix(ink, vec3(1.0, 0.42, 0.2), ft.b * 0.7);
+      vec3 withFire = mix(col, ink, smoothstep(0.35, 0.6, ft.r));
+      withFire = mix(withFire, vec3(0.03, 0.0, 0.0), smoothstep(0.3, 0.6, ft.g));
+      col = mix(col, withFire, fireGate);
+    }
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(kalMode.u, { uFan: { value: 0 }, uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uShatter: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.24) }, uFace: { value: 1 } });
+Object.assign(kalMode.u, { uFlame: { value: flameTex }, uFan: { value: 0 }, uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uShatter: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.24) }, uFace: { value: 1 } });
 const kalSt = { shatter: 0, last: null, picked: -99, dir: 1 };
 function kalPick() {
   const all = tarotPools.kalifull || [];
@@ -4228,6 +4321,173 @@ const gotMode = makePsy(`
 `);
 Object.assign(gotMode.u, { uFac: { value: null }, uFacAsp: { value: 0.73 }, uRose: { value: null }, uRoseAsp: { value: 1 }, uRoseN: { value: null }, uRoseNAsp: { value: 1 }, uMix: { value: 1 }, uHas: { value: 0 }, uEn: { value: 0 } });
 const gotSt = { picked: -99, i: 0 };
+
+// tribal: uma máscara de museu (ou ilustração da pessoa) firme no centro, contorno
+// vermelho; espinhos de ouro crescendo com o som; faixas de runas e labirintos correndo
+// atrás, trocando de glifo na batida; colares de contas em cima e embaixo.
+// Cores próprias: osso, preto, vermelho e ouro.
+const triMode = makePsy(`
+  uniform sampler2D uF; uniform float uFAsp; uniform float uOv; uniform sampler2D uFn; uniform float uFnAsp; uniform float uOvN;
+  uniform float uMix; uniform float uHas; uniform float uEn; uniform float uGl;
+  float th1(float x){ return fract(sin(x * 127.1) * 43758.5453); }
+  float th2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float tn(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(th2(i), th2(i + vec2(1, 0)), f.x), mix(th2(i + vec2(0, 1)), th2(i + vec2(1, 1)), f.x), f.y);
+  }
+  float seg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
+  // glifo: traços grossos entre os nove pontos de uma grade 3x3, sorteados. Lê como runa
+  float glyph(vec2 f, float seed){
+    float d = 1.0;
+    for (int i = 0; i < 12; i++) {
+      float fi = float(i);
+      if (th1(seed * 7.3 + fi * 3.1) < 0.56) continue;
+      vec2 a, b;
+      if (i < 6) { a = vec2(mod(fi, 2.0), floor(fi / 2.0)); b = a + vec2(1.0, 0.0); }
+      else { float j = fi - 6.0; a = vec2(floor(j / 2.0), mod(j, 2.0)); b = a + vec2(0.0, 1.0); }
+      d = min(d, seg(f, 0.2 + a * 0.3, 0.2 + b * 0.3));
+    }
+    // um traço na diagonal de vez em quando
+    if (th1(seed * 3.7) > 0.6) d = min(d, seg(f, vec2(0.2, 0.2), vec2(0.8, 0.8)));
+    return d;
+  }
+  // figura do centro: máscara recortada (ou a ilustração, esmaecida num oval)
+  vec4 fig(sampler2D tex, float asp, float ov, vec2 p, vec2 c, float h){
+    vec2 t = (p - c) / vec2(h * asp, h) + 0.5;
+    if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) return vec4(0.0);
+    vec4 x = texture2D(tex, t);
+    vec3 col = clamp((x.rgb - 0.06) / 0.86, 0.0, 1.0);
+    col = col * col * (3.0 - 2.0 * col);
+    float l = dot(col, vec3(0.299, 0.587, 0.114));
+    float a = x.a * mix(1.0, smoothstep(1.0, 0.78, length((t - 0.5) * vec2(2.0, 1.85))), ov);
+    return vec4(clamp(mix(vec3(l), col, 1.45), 0.0, 1.1), a);
+  }
+  float halo(sampler2D tex, float asp, float ov, vec2 p, vec2 c, float h, float rad){
+    float a = 0.0;
+    for (int i = 0; i < 8; i++) {
+      float an = float(i) * PI / 4.0;
+      a += fig(tex, asp, ov, p + vec2(cos(an), sin(an)) * rad, c, h).a;
+    }
+    return a / 8.0;
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    float asp = uRes.x / uRes.y;
+    vec3 bone = vec3(0.86, 0.8, 0.66), red = vec3(0.86, 0.1, 0.1), ink = vec3(0.04, 0.03, 0.06);
+    vec3 gold = vec3(0.95, 0.7, 0.22);
+    float px = 1.5 / uRes.y;
+    // fundo: faixas verticais. Preta com runas vermelhas, osso com labirinto preto
+    float bw = 0.19;
+    float bx = uv.x / bw;
+    float bid = floor(bx);
+    float bf = fract(bx);
+    float hb = th1(bid + 11.0);
+    float dir = mod(bid, 2.0) < 0.5 ? 1.0 : -1.0;
+    float sy = uv.y / bw + dir * uTravel * 0.012 * (0.6 + hb);
+    vec3 col;
+    if (mod(bid, 2.0) < 0.5) {
+      // runas: uma por célula, trocando de desenho com a batida
+      float cy = floor(sy);
+      vec2 f = vec2((bf - 0.14) / 0.72, fract(sy));
+      float gd = glyph(f, cy * 13.0 + bid * 7.0 + floor(uGl + th2(vec2(bid, cy)) * 4.0) * 3.0);
+      float stroke = smoothstep(0.085, 0.07, gd) * step(0.0, f.x) * step(f.x, 1.0);
+      float amp = fft(th2(vec2(bid, cy)) * 0.6 + 0.02);
+      col = mix(ink, red * (0.55 + amp * 0.9 + uBeat * 0.15), stroke);
+    } else {
+      // labirinto: quadrados dentro de quadrados, com uma porta em cada volta
+      vec2 f = vec2(bf, fract(sy)) - 0.5;
+      float cy = floor(sy);
+      float m = max(abs(f.x), abs(f.y));
+      float ringI = floor(m * 9.0);
+      float ring = step(0.5, fract(m * 9.0 * 0.5 + 0.25));
+      float door = step(abs((mod(ringI + cy, 2.0) < 0.5 ? f.x : f.y)), 0.045) * step(0.11, m);
+      float wall = ring * (1.0 - door);
+      col = mix(bone * (0.5 + 0.2 * tn(uv * 40.0)), ink, wall);
+    }
+    // fio preto entre as faixas
+    col = mix(col, ink, smoothstep(0.03, 0.015, min(bf, 1.0 - bf)));
+    col *= 0.55;
+    // colar: fileiras de contas de ouro com miolo vermelho, em cima e embaixo
+    for (int rw = 0; rw < 2; rw++) {
+      float yc = rw == 0 ? -0.43 : 0.45;
+      vec2 q = vec2(uv.x * 14.0 + (rw == 0 ? uTravel * 0.01 : -uTravel * 0.01), (uv.y - yc) * 14.0);
+      if (abs(q.y) < 0.75) {
+        float id = floor(q.x);
+        vec2 f = vec2(fract(q.x) - 0.5, q.y);
+        float r = length(f);
+        float amp = fft(th1(id) * 0.6 + 0.02);
+        vec3 bead = gold * (0.45 + 0.55 * smoothstep(0.42, 0.0, length(f - vec2(-0.1, 0.12)))) * (0.6 + amp * 0.9);
+        bead = mix(bead, red * (0.6 + amp), smoothstep(0.17, 0.14, r));
+        col = mix(col, ink, smoothstep(0.75, 0.7, abs(q.y)) * 0.85);
+        col = mix(col, bead, smoothstep(0.42, 0.4, r));
+        col = mix(col, ink, smoothstep(0.03, 0.0, abs(r - 0.42)));
+      }
+    }
+    if (uHas > 0.5) {
+      vec2 c0 = vec2(0.0, 0.0);
+      // espinhos de ouro saindo de trás da máscara, crescendo com o som
+      vec2 sv = uv - c0;
+      float sr = length(sv * vec2(1.0, 0.82)), sa = atan(sv.y, sv.x);
+      float N = 18.0;
+      float sec = sa / (2.0 * PI) * N;
+      float sid = floor(sec), sf = fract(sec) - 0.5;
+      float R0 = 0.27;
+      float L = 0.13 + 0.14 * fft(th1(sid + 5.0) * 0.5 + 0.02) + uEn * 0.05;
+      float rho = sr - R0;
+      float along = clamp(rho / L, 0.0, 1.0);
+      float halfW = 0.021 * (1.0 - along);
+      float xw = sf * (2.0 * PI / N) * sr;
+      // só pros lados e pra cima; embaixo fica o pescoço
+      float side = step(-0.6, sin(sa));
+      if (rho > 0.0 && rho < L && side > 0.5) {
+        float sd = halfW - abs(xw);
+        vec3 metal = gold * (0.4 + 0.75 * smoothstep(-halfW, halfW, xw + halfW * 0.3)) + vec3(1.0, 0.95, 0.8) * smoothstep(0.004, 0.0, abs(xw + halfW * 0.35)) * 0.6;
+        // anéis torneados na base
+        metal *= 0.7 + 0.3 * step(0.5, fract(rho * 70.0)) * step(along, 0.42) + 0.3 * step(0.42, along);
+        col = mix(col, metal, smoothstep(0.0, px, sd));
+        col = mix(col, ink, smoothstep(px * 2.5, px, abs(sd)));
+      }
+      // a máscara, firme, com contorno vermelho grosso e fio preto
+      float hh = 0.84;
+      vec4 a = fig(uF, uFAsp, uOv, uv, c0, hh);
+      float h1 = halo(uF, uFAsp, uOv, uv, c0, hh, 0.018);
+      float h2 = halo(uF, uFAsp, uOv, uv, c0, hh, 0.007);
+      if (uMix < 0.999) {
+        vec4 b = fig(uFn, uFnAsp, uOvN, uv, c0, hh);
+        float m = smoothstep(-0.1, 0.1, uMix * 1.3 - 0.15 - (tn(uv * 3.0) * 0.6 + tn(uv * 9.0) * 0.4));
+        float hbn = halo(uFn, uFnAsp, uOvN, uv, c0, hh, 0.018);
+        a = mix(a, b, m); h1 = mix(h1, hbn, m); h2 = mix(h2, hbn, m);
+      }
+      col = mix(col, red * (0.8 + uBeat * 0.3), smoothstep(0.05, 0.3, h1) * (1.0 - a.a));
+      col = mix(col, ink, smoothstep(0.1, 0.5, h2) * (1.0 - a.a));
+      col = mix(col, a.rgb, a.a);
+    }
+    col *= 1.0 - 0.28 * dot(uv, uv);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(triMode.u, { uF: { value: null }, uFAsp: { value: 0.7 }, uOv: { value: 0 }, uFn: { value: null }, uFnAsp: { value: 0.7 }, uOvN: { value: 0 }, uMix: { value: 1 }, uHas: { value: 0 }, uEn: { value: 0 }, uGl: { value: 0 } });
+const triSt = { picked: -99, last: null };
+function triPick() {
+  const all = tarotPools.tribal || [];
+  if (!all.length) return;
+  const u = triMode.u;
+  let tx;
+  do tx = all[(Math.random() * all.length) | 0];
+  while (tx === triSt.last && all.length > 1);
+  u.uFn.value = tx;
+  u.uFnAsp.value = tx.userData.aspect;
+  u.uOvN.value = tx.userData.oval;
+  if (!u.uF.value) {
+    u.uF.value = tx;
+    u.uFAsp.value = tx.userData.aspect;
+    u.uOv.value = tx.userData.oval;
+    u.uMix.value = 1;
+  } else u.uMix.value = 0;
+  u.uHas.value = 1;
+  triSt.last = tx;
+  triSt.picked = mus.beats;
+}
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -4669,6 +4929,7 @@ const MODES = [
   { name: "buda", group: budMode.group, after: false, bloomStrength: 0.3, sym: false, calm: true },
   { name: "catedral", group: gotMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
   { name: "devi", group: devMode.group, after: false, bloomStrength: 0.25, sym: false, calm: false },
+  { name: "tribal", group: triMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group, catMode.group]) {
@@ -4725,7 +4986,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -4922,7 +5183,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   mu.uTilePop.value *= 0.9;
   mu.uT.value = t;
   // respiro acompanha os médios; giro de cor oscila devagar e dá a volta inteira depois do drop
-  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || [mtaMode.group, budMode.group, devMode.group, gotMode.group].includes(MODES[mode].group);
+  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group].includes(MODES[mode].group);
   const warpT = (figMode ? 0.12 : 0.3 + mid * 0.5) + warpBoost * 0.9;
   mu.uWarp.value += (warpT - mu.uWarp.value) * 0.05;
   const sinceDrop = t - mus.dropT;
@@ -4934,7 +5195,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   const melting = festa && trans.phase !== "none";
   const trailT = melting ? 1 : Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
   tu.uAmt.value += (trailT - tu.uAmt.value) * 0.08;
-  const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group].includes(MODES[mode].group);
+  const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group].includes(MODES[mode].group);
   const soft = (festa ? 0.55 : 1) * (photoMode ? 0.15 : 1);
   tu.uIn.value = festa ? trans.k * trans.k * (3 - 2 * trans.k) : 1;
   tu.uZoom.value = 1.008 + (bass * 0.03 + mus.pulse * 0.012) * soft;
@@ -5438,6 +5699,21 @@ function animate() {
         u.uFigIn.value = Math.min(1, u.uFigIn.value + 0.03);
       }
     }
+    if (pm === triMode) {
+      if (u.uHas.value < 0.5) triPick();
+      if (u.uMix.value >= 1 && beat && mus.beats - triSt.picked >= 64) triPick();
+      if (u.uMix.value < 1) {
+        u.uMix.value = Math.min(1, u.uMix.value + 0.004);
+        if (u.uMix.value >= 1) {
+          u.uF.value = u.uFn.value;
+          u.uFAsp.value = u.uFnAsp.value;
+          u.uOv.value = u.uOvN.value;
+        }
+      }
+      // os glifos trocam a cada 4 batidas
+      if (beat && mus.beats % 4 === 0) u.uGl.value += 1;
+      u.uEn.value += (bass * 0.7 + mid * 0.3 - u.uEn.value) * 0.04;
+    }
     if (pm === gotMode) {
       const fa = tarotPools.gotFac || [], ro = tarotPools.gotRose || [];
       if (u.uHas.value < 0.5 && fa.length && ro.length) {
@@ -5753,7 +6029,7 @@ function animate() {
       chip("E", "espelhar telas", tileMirror) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;
