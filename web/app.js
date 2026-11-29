@@ -105,7 +105,7 @@ setPalette(0, true);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "L", "J"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "L", "J", "O"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -5123,6 +5123,59 @@ function relPick() {
   relSt.last = tx;
   relSt.picked = mus.beats;
 }
+// fractal: construção matemática que se transforma sem parar. Um fractal de
+// dobras (espelha, inverte, desloca, repete) desenhado em fios finos de luz,
+// com simetria nos dois eixos. Cada nível do fractal tem a sua cor e ouve a
+// sua faixa do som; o kick manda uma onda de brilho do centro pra fora.
+const floMode = makePsy(`
+  uniform float uEn; uniform float uKs; uniform float uRun; uniform float uL[8]; uniform float uMorph;
+  // furta-cor: o arco-íris inteiro, girando com o ângulo e o nível
+  vec3 iri(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
+  vec3 fr(vec2 uv){
+    // simetria nos dois eixos, com o eixo horizontal mandando
+    vec2 z = abs(uv) * vec2(0.9, 1.35);
+    z *= 1.1 + 0.15 * sin(uMorph * 0.11);
+    // o parâmetro anda devagar: a forma inteira se reorganiza
+    vec2 c = vec2(0.62 + 0.14 * sin(uMorph * 0.13) + 0.03 * uEn, 0.48 + 0.14 * cos(uMorph * 0.09));
+    vec3 col = vec3(0.0);
+    float rr = length(uv);
+    for (int i = 0; i < 8; i++) {
+      float fi = float(i);
+      z = abs(z) / clamp(dot(z, z), 0.05, 6.0) - c;
+      float lv = uL[i];
+      // fios: perto dos eixos e de um círculo; níveis fundos = fios mais finos
+      float k = 26.0 + fi * 16.0;
+      float line = exp(-k * abs(z.y)) + 0.6 * exp(-k * abs(z.x));
+      float arc = exp(-k * abs(length(z) - 0.6));
+      float w = (0.6 + 1.3 * lv) / (1.0 + fi * 0.1);
+      vec3 ci = iri(fi * 0.21 + length(z) * 0.7 + atan(z.y, z.x) * 0.16 + rr * 0.5 + uTime * 0.03 + uHue);
+      col += ci * (line * 0.6 + arc * 0.7) * w;
+      // pontos de luz onde os fios se cruzam
+      col += iri(fi * 0.21 + 0.5 + rr) * exp(-60.0 * dot(z, z)) * 0.7 * w;
+    }
+    // kick: onda de brilho saindo do centro
+    col *= 1.0 + 1.4 * uKs * exp(-pow((rr - uRun * 1.1) * 4.0, 2.0));
+    return col;
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    // duas amostras: os fios finos não cintilam
+    vec2 e = vec2(0.5 / uRes.y, 0.0);
+    vec3 col = 0.5 * (fr(uv + e.xy * 0.5) + fr(uv - e.xy * 0.5 + e.yx * 0.5));
+    // eixo de luz no meio, como um horizonte
+    col += iri(abs(uv.x) * 0.9 - uTime * 0.05 + uHue) * exp(-abs(uv.y) * 90.0) * smoothstep(0.75, 0.1, abs(uv.x)) * (0.5 + 0.8 * uEn);
+    // preto de verdade entre os fios, cor mais viva
+    col = max(col - 0.1, 0.0) * 0.8;
+    float g = dot(col, vec3(0.33));
+    col = max(mix(vec3(g), col, 1.5), 0.0);
+    // some pras bordas, sem moldura
+    col *= smoothstep(1.15, 0.5, length(uv * vec2(0.85, 1.25)));
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.55);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(floMode.u, { uEn: { value: 0 }, uKs: { value: 0 }, uRun: { value: 2 }, uL: { value: [0, 0, 0, 0, 0, 0, 0, 0] }, uMorph: { value: 0 } });
+const floSt = { en: 0, k: 0, run: 2, morph: 0 };
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -5569,6 +5622,7 @@ const MODES = [
   { name: "tribal", group: triMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
   { name: "fera", group: ferMode.group, after: false, bloomStrength: 0.14, sym: false, calm: true },
   { name: "relevo", group: relMode.group, after: false, bloomStrength: 0.22, sym: false, calm: false, needs: "relevo" },
+  { name: "fractal", group: floMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group, catMode.group, ireMode.group]) {
@@ -5707,7 +5761,7 @@ if (IS_TOUCH) {
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "l", "j"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i", "l", "j", "o"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -6468,6 +6522,22 @@ function animate() {
       u.uKs.value = R.k;
       u.uRing.value = R.ring;
       u.uMorph.value = R.morph;
+    }
+    if (pm === floMode) {
+      const F = floSt;
+      F.en += (bass * 0.6 + mid * 0.4 - F.en) * 0.05;
+      if (beat) { F.k = 0.6 + bass * 0.4; F.run = 0; }
+      F.k *= 0.95;
+      F.run += 0.035;
+      F.morph += 0.016 * (0.5 + F.en * 1.6);
+      u.uEn.value = F.en;
+      u.uKs.value = F.k;
+      u.uRun.value = F.run;
+      u.uMorph.value = F.morph;
+      for (let i = 0; i < 8; i++) {
+        const amp = freq[Math.floor((0.02 + i * 0.07) * freq.length)] / 255;
+        u.uL.value[i] += (amp - u.uL.value[i]) * 0.14;
+      }
     }
     if (pm === ferMode) {
       if (u.uHas.value < 0.5) ferPick();
