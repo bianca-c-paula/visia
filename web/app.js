@@ -445,8 +445,13 @@ async function initAudio() {
   });
   return startAnalysers(stream, bh ? bh.label : "default");
 }
+let curAc = null;
+let audioSource = "";
 async function startAnalysers(stream, label) {
+  if (curAc) curAc.close().catch(() => {});
   const ac = new AudioContext();
+  curAc = ac;
+  audioSource = label;
   // navegadores de computador (Safari, Firefox) só liberam o áudio depois de um gesto:
   // não trava a abertura esperando, e acorda no primeiro toque ou tecla
   ac.resume().catch(() => {});
@@ -490,6 +495,43 @@ async function startAnalysers(stream, label) {
   freq = new Uint8Array(analyser.frequencyBinCount);
   nlog(`audio ok input=${label}`);
 }
+// navegador de computador (Chrome/Edge): em vez do microfone, ouve o som de uma aba ou do
+// sistema pela janela de compartilhamento. Precisa de um gesto (tecla D ou clique).
+const IS_APP = IS_ELECTRON || Boolean(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.log);
+const CAN_SHARE = !IS_APP && !IS_TOUCH && Boolean(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) &&
+  /Chrome\//.test(navigator.userAgent) && !/Firefox\//.test(navigator.userAgent);
+let shareMsg = "";
+async function useComputerSound() {
+  if (!CAN_SHARE) return;
+  try {
+    const st = await navigator.mediaDevices.getDisplayMedia({
+      video: true,
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
+      systemAudio: "include",
+    });
+    for (const tr of st.getVideoTracks()) {
+      tr.stop();
+      st.removeTrack(tr);
+    }
+    const at = st.getAudioTracks()[0];
+    if (!at) {
+      shareMsg = "veio sem som — escolha uma aba e marque \u201ccompartilhar áudio\u201d";
+      return;
+    }
+    shareMsg = "";
+    hasBlackhole = true;
+    hud.className = "";
+    // se a pessoa parar o compartilhamento, volta pro microfone
+    at.addEventListener("ended", () => {
+      audioSource = "";
+      initAudio().catch(() => {});
+    });
+    await startAnalysers(st, "som do computador");
+  } catch (e) {
+    nlog(`som do computador: ${e.name}`);
+  }
+}
+window.useComputerSound = useComputerSound;
 let audioAsked = false;
 function askAudio() {
   if (audioAsked) return;
@@ -5551,6 +5593,12 @@ let onboarded = false;
 try {
   onboarded = localStorage.getItem("visia-onboarded") === "1";
 } catch {}
+if (CAN_SHARE && onboard.firstElementChild) {
+  const tip = document.createElement("div");
+  tip.style.cssText = "margin-top: 10px; opacity: 0.6;";
+  tip.innerHTML = '<b style="color:#57ff3d">D</b> &nbsp;usa o som do computador em vez do microfone: escolha a aba da música e marque o áudio';
+  onboard.firstElementChild.appendChild(tip);
+}
 if (!onboarded) {
   onboard.style.display = "flex";
 }
@@ -5641,6 +5689,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
+  if ((e.key === "d" || e.key === "D") && CAN_SHARE) useComputerSound();
   if (e.key === "s" || e.key === "S") window.toggleCfg();
   if (e.key === "Escape" && document.body.classList.contains("cfg")) window.toggleCfg();
   if (e.key === "w" || e.key === "W") window.cycleWarp();
@@ -6783,9 +6832,12 @@ function animate() {
     const key = (k) => `<kbd>${k}</kbd>`;
     const chip = (k, label, on) => `<span class="chip${on ? " on" : ""}">${key(k)}${label}</span>`;
     const tiles = TILE_LAYOUTS[tileIdx][0] * TILE_LAYOUTS[tileIdx][1];
-    const status = silent
-      ? `<span class="warn">${hasBlackhole ? "sem som · dá o play em algo" : "sem BlackHole · ouvindo pelo microfone"}</span>`
-      : `${mus.bpm ? `${mus.bpm} bpm` : "… bpm"}${mus.state === "groove" ? "" : ` · ${mus.state}`}`;
+    const onMic = CAN_SHARE && audioSource !== "som do computador";
+    const status = shareMsg
+      ? `<span class="warn">${shareMsg} · ${key("D")}tenta de novo</span>`
+      : silent
+        ? `<span class="warn">${CAN_SHARE ? (onMic ? `ouvindo pelo microfone · ${key("D")}usa o som do computador` : "sem som · dá o play na aba compartilhada") : hasBlackhole ? "sem som · dá o play em algo" : "sem BlackHole · ouvindo pelo microfone"}</span>`
+        : `${mus.bpm ? `${mus.bpm} bpm` : "… bpm"}${mus.state === "groove" ? "" : ` · ${mus.state}`}${onMic ? ` · microfone (${key("D")}som do computador)` : ""}`;
     const html =
       `<div class="row top"><b>${HUD_KEYS[mode] || ""} ${m.name}</b> · cor ${PALETTES[palIdx].name} · ${status}</div>` +
       `<div class="row">` +
