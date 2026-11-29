@@ -36,13 +36,13 @@ const PALETTES = [
   // vermelho, brasa e creme
   { name: "sangue", ramp: [0x2a0008, 0x9a0a1e, 0xe0102a, 0xff6a00, 0xffe9c9, 0xff6a00, 0xe0102a, 0x9a0a1e], psy: [0xe0102a, 0xff6a00, 0xffe9c9, 0x4a000f] },
   // azul-marinho → ciano → branco
-  { name: "gelo", ramp: [0x0a1b4d, 0x2f6bff, 0x6fe3ff, 0xffffff, 0x6fe3ff, 0x2f6bff, 0x0a1b4d, 0x050d26], psy: [0x2f6bff, 0x6fe3ff, 0xffffff, 0x0a1b4d] },
+  { name: "gelo", ramp: [0x0a1b4d, 0x2f6bff, 0x6fe3ff, 0xbfe9ff, 0x6fe3ff, 0x2f6bff, 0x0a1b4d, 0x050d26], psy: [0x2f6bff, 0x6fe3ff, 0xbfe9ff, 0x0a1b4d] },
   // petróleo e laranja queimado, tons de barro
   { name: "terra", ramp: [0x2f6259, 0x58a8a4, 0x9bc6af, 0x58a8a4, 0x2f6259, 0xae6c12, 0xdb8715, 0xe26c58, 0xdb8715, 0x5a3a0c], psy: [0xdb8715, 0x58a8a4, 0x9bc6af, 0x2f6259] },
   // índigo e açafrão, cinza de templo
   { name: "shiva", ramp: [0x1c1470, 0x3a2fb0, 0x6a5ff0, 0x3a2fb0, 0x1c1470, 0xa3520f, 0xf28c28, 0xdcd3c0, 0xf28c28, 0xa3520f], psy: [0x3a2fb0, 0xf28c28, 0xdcd3c0, 0x1c1470] },
-  // duotom: rosa-choque sobre preto, estourando em branco
-  { name: "neon", ramp: [0x14000c, 0x7a0a45, 0xff1493, 0xff9ad1, 0xffffff, 0xff9ad1, 0xff1493, 0x7a0a45], psy: [0xff1493, 0xff9ad1, 0xffffff, 0x5a0030] },
+  // duotom: rosa-choque sobre preto, clareando até rosa pálido
+  { name: "neon", ramp: [0x14000c, 0x7a0a45, 0xff1493, 0xff9ad1, 0xffd0e8, 0xff9ad1, 0xff1493, 0x7a0a45], psy: [0xff1493, 0xff9ad1, 0xffd0e8, 0x5a0030] },
   // verde fósforo
   { name: "matrix", ramp: [0x001a08, 0x00a83a, 0x39ff14, 0xd8ffe6, 0x39ff14, 0x00a83a, 0x001a08, 0x000a03], psy: [0x39ff14, 0x00a83a, 0xd8ffe6, 0x003a14] },
   // pastel: rosa, creme, lavanda, céu
@@ -309,6 +309,13 @@ const maestro = new ShaderPass({
       vec3 c1 = clamp(col, 0.0, 1.0);
       col = mix(col, c1 * c1 * (3.0 - 2.0 * c1), 0.4);
       col += uFlashCol * uFlash * (1.0 - smoothstep(0.0, 0.9, length(c)));
+      // o branco nunca estoura: joelho suave no brilho. Cor saturada pode ir quase
+      // até o topo; o que é branco/pastel para antes, e mantém o desenho por dentro
+      float mx = max(col.r, max(col.g, col.b));
+      float mn = min(col.r, min(col.g, col.b));
+      float lim = mix(0.78, 0.97, smoothstep(0.0, 0.55, (mx - mn) / max(mx, 1e-4)));
+      float knee = lim * 0.7;
+      if (mx > knee) col *= (knee + (lim - knee) * (1.0 - exp(-(mx - knee) / (lim - knee)))) / mx;
       gl_FragColor = vec4(col * uFade, 1.0);
     }`,
 });
@@ -1015,8 +1022,8 @@ const portalUniforms = {
             surf += pal(k + 0.6) * rim * 0.5;
             col += surf * exp(-t * 0.1) * 1.25;
           }
-          // fim do túnel: núcleo que troca de cor e acende na batida
-          col += pal(uTime * 0.05 + 0.25) * (0.03 + uBeat * 0.3) / (0.04 + dot(uv, uv) * 5.0) * 0.06;
+          // fim do túnel: só um brilho fundo e constante, que respira de leve com o grave (sem piscar)
+          col += pal(uTime * 0.05 + 0.25) * (0.02 + uBass * 0.02) / (0.12 + dot(uv, uv) * 5.0) * 0.06;
           // tonemap que preserva saturação (não lava pro branco)
           float mx = max(max(col.r, col.g), col.b);
           col = col / (1.0 + mx) * 1.35;
