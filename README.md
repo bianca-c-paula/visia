@@ -38,9 +38,9 @@
 *Real-time music visualizer.* — [English below](#english)
 
 <p align="center">
+  <img src="docs/mahal.jpg" width="32%" alt="mahal" />
+  <img src="docs/om.jpg" width="32%" alt="om" />
   <img src="docs/devi.jpg" width="32%" alt="devi" />
-  <img src="docs/catedral.jpg" width="32%" alt="catedral" />
-  <img src="docs/irezumi.jpg" width="32%" alt="irezumi" />
 </p>
 
 O Visia escuta o som que está tocando e desenha em tempo real. São 23 visuais que acompanham a batida, o BPM e as mudanças da música.
