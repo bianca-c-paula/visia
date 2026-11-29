@@ -858,11 +858,11 @@ const nebUniforms = {
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         float sz = 0.9 + amp * 2.6 + step(0.985, aRnd) * (1.5 + uHigh * 6.0);
-        gl_PointSize = sz * uPx * 7.0 / -mv.z;
+        gl_PointSize = sz * uPx * 8.5 / -mv.z;
         vec3 col = mix(uPurple, uGreen, smoothstep(0.2, 0.9, band + flow.y * 0.15));
         col = mix(col, uChrome, amp * amp);
         vC = col;
-        vA = 0.1 + amp * 0.4;
+        vA = 0.2 + amp * 0.55;
       }`,
     fragmentShader: `
       varying vec3 vC; varying float vA;
@@ -1101,7 +1101,7 @@ const goaMode = makePsy(`
       float fade = exp(-fi * 0.28);
       col += uv3(fi * 0.09 + uTime * 0.02 + r * 0.4) * w * (0.45 + amp * 1.5) * fade;
     }
-    col *= 0.85 + uBass * 0.4;
+    col *= 1.9 + uBass * 0.7;
     // onda de luz saindo do centro a cada batida
     col *= 1.0 + uRippleA * exp(-abs(r - uRipple * 0.08) * 9.0) * 1.4;
     col += uv3(0.5) * (0.04 + uBeat * 0.35) / (0.02 + r * r * 45.0) * 0.07;
@@ -1500,8 +1500,8 @@ const tecMode = makePsy(`
     vec2 A = texK(uTexK, p, uTime, uBeat, uSpin);
     vec2 B = texK(uTexK2, p, uTime, uBeat, uSpin);
     vec2 T = mix(A, B, uTexMix);
-    vec3 col = uv3(T.y * 0.8 + uTravel * 0.01) * T.x * (0.5 + uMid * 0.6);
-    col += uv3(T.y + 0.5) * 0.02;
+    vec3 col = uv3(T.y * 0.8 + uTravel * 0.01) * T.x * (2.0 + uMid * 1.3);
+    col += uv3(T.y + 0.5) * 0.05;
     col *= 1.0 + uRippleA * exp(-abs(r - uRipple * 0.1) * 12.0) * 0.9;
     col *= smoothstep(1.2, 0.3, r) * 0.7 + 0.3;
     col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.6);
@@ -2756,14 +2756,14 @@ const cosMode = makePsy(`
       float dm = max(0.0, 0.3 - a * a * 0.001);
       a *= a * a;
       if (r > 6) fade *= 1.0 - dm;
-      v += vec3(fade) * 0.1;
+      v += vec3(fade) * 0.22;
       // cor pela profundidade, na paleta atual; cada camada responde a uma faixa do som
       v += uv3(s * 0.85 + uTime * 0.015) * a * 0.0016 * fade * (0.6 + 1.2 * fft(0.03 + s * 0.25));
       fade *= 0.73;
       s += 0.1;
     }
     v = mix(vec3(length(v)), v, 0.95) * 0.0085 * (0.75 + uBass * 0.6 + uBeat * 0.3);
-    v = v * v * 1.6;
+    v = pow(v, vec3(1.3)) * 2.4;
     v = v / (1.0 + max(max(v.r, v.g), v.b) * 0.7);
     gl_FragColor = vec4(v, 1.0);
   }
@@ -4422,7 +4422,7 @@ function animate() {
     nebUniforms.uHigh.value += (high - nebUniforms.uHigh.value) * 0.3;
     nebGroup.rotation.x = 0.35 + Math.sin(t * 0.06) * 0.15;
     nebGroup.rotation.z = Math.sin(t * 0.04) * 0.1;
-    camera.position.set(Math.sin(t * 0.05) * 1.5, 1.2, 9.5 - bass * 0.8);
+    camera.position.set(Math.sin(t * 0.05) * 1.2, 1.0, 5.4 - bass * 0.6);
     camera.lookAt(0, 0, 0);
   } else if (m.group === portalGroup) {
     portalUniforms.uTime.value = t;
