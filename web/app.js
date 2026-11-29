@@ -105,7 +105,7 @@ setPalette(0, true);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -3973,6 +3973,117 @@ function goldPivot(img, asp, name = "") {
   if (!sw) return [0, 0.2];
   return [((sx / sw + 0.5) / n - 0.5) * asp, 0.5 - (sy / sw + 0.5) / n];
 }
+
+// catedral: nave gótica sem fim. Arcos ogivais um atrás do outro, colunas em feixe,
+// janelas de vitral nas paredes acendendo com o som e, no fundo, a rosácea girando.
+const catMode = makePsy(`
+  float ch(float x){ return fract(sin(x * 91.345) * 47453.5453); }
+  float ch2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  // arco ogival (dois círculos que se cruzam em ponta): > 0 dentro da abertura
+  float ogive(vec2 q, float w, float h0, float sharp){
+    if (q.y < h0) return min(w - abs(q.x), q.y + 0.75);
+    float R = w * sharp;
+    return R - length(vec2(abs(q.x) + R - w, q.y - h0));
+  }
+  float ln(float d, float w){ return smoothstep(w, w * 0.25, abs(d)); }
+  // vitral: losangos de vidro com chumbo entre eles; cada caco tem a sua cor
+  vec3 glass(vec2 q, float seed, float amp){
+    vec2 g = vec2(q.x + q.y, q.x - q.y) * 9.0;
+    vec2 id = floor(g);
+    vec2 f = fract(g) - 0.5;
+    float lead = smoothstep(0.5, 0.42, max(abs(f.x), abs(f.y)));
+    float h = ch2(id + seed);
+    return uv3(h * 0.9 + seed * 0.07) * lead * (0.25 + 0.75 * ch2(id + 5.0)) * (0.35 + amp * 1.6);
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    uv = rot(sin(uTime * 0.11) * 0.035) * uv;
+    uv.y += 0.1;
+    float trav = uTravel * 0.11;
+    float fr = fract(trav), base = floor(trav);
+    vec3 stone = mix(vec3(0.55, 0.62, 0.8), uv3(0.6), 0.25);
+    vec3 col = vec3(0.0);
+    float T = 1.0;
+    // a rosácea fica na parede do fundo, a uma distância fixa: os arcos da frente a emolduram
+    vec2 rp = (uv - vec2(0.0, 0.2)) / 0.19;
+    float rr = length(rp), ra = atan(rp.y, rp.x) + uSpin * 0.04;
+    vec3 rose = vec3(0.0);
+    float roseA = 0.0;
+    if (rr < 1.05) {
+      roseA = 1.0;
+      float N = 12.0;
+      float sa = ra / (2.0 * PI) * N;
+      float sid = floor(sa), sf = fract(sa) - 0.5;
+      // traçaria: raios, anéis e o trevo de cada pétala
+      float spoke = smoothstep(0.06, 0.02, abs(sf)) * step(0.22, rr);
+      float rings = ln(rr - 0.22, 0.02) + ln(rr - 0.6, 0.018) + ln(rr - 1.0, 0.03);
+      float petal = ln(length(vec2(sf * rr * 2.0 * PI / N * 3.2, rr - 0.82)) - 0.14, 0.02);
+      float lead = clamp(spoke + rings + petal, 0.0, 1.0);
+      float ring = rr < 0.22 ? 0.0 : (rr < 0.6 ? 1.0 : 2.0);
+      float bandA = fft(0.03 + ch(sid + ring * 7.0) * 0.5);
+      vec3 gl = uv3(ch(sid * 1.3 + ring * 3.1) * 0.8 + ring * 0.13) * (0.5 + bandA * 1.6 + uBeat * 0.35);
+      // miolo: o olho da rosácea pulsa com o grave
+      if (rr < 0.22) gl = mix(uv3(0.08), vec3(1.0, 0.9, 0.7), 0.5) * (0.8 + uBass * 1.2);
+      rose = gl * (1.0 - lead) + stone * lead * 0.25;
+    }
+    float drawn = 0.0;
+    for (int k = 0; k < 9; k++) {
+      float z = (float(k) + 1.0 - fr) * 0.5;
+      float id = base + float(k);
+      if (drawn < 0.5 && z > 1.6) {
+        drawn = 1.0;
+        col += T * rose;
+        // raios de luz colorida saindo da rosácea pela nave
+        float beams = pow(max(0.0, sin(ra * 12.0)), 8.0) * smoothstep(1.0, 1.4, rr) * exp(-rr * 0.5);
+        col += T * uv3(ra * 0.3 + 0.2) * beams * (0.12 + uBass * 0.3);
+        col += T * mix(uv3(0.55), vec3(0.7, 0.8, 1.0), 0.4) * exp(-rr * 1.2) * 0.08 * (1.0 + uBass);
+        T *= 1.0 - roseA;
+      }
+      vec2 q = uv * z;
+      float ain = ogive(q, 0.3, 0.12, 2.1);
+      float fog = exp(-z * 0.5);
+      float amp = fft(0.02 + ch(id + 3.0) * 0.45);
+      if (ain < 0.0) {
+        float near = smoothstep(0.02, 0.3, z);
+        // moldura do arco em três ordens, como pedra talhada
+        float frame = ln(ain + 0.012, 0.006) + ln(ain + 0.035, 0.004) * 0.7 + ln(ain + 0.055, 0.003) * 0.5;
+        // colunas em feixe subindo ao lado do arco
+        float ax = abs(q.x);
+        float shafts = (ln(ax - 0.4, 0.004) + ln(ax - 0.425, 0.003) * 0.7 + ln(ax - 0.445, 0.003) * 0.5) * step(q.y, 0.95);
+        // nervuras da abóbada: saem do alto das colunas e se cruzam lá em cima
+        float ribs = 0.0;
+        if (q.y > 0.45) {
+          vec2 rv = vec2(ax - 0.42, q.y - 0.45);
+          ribs = ln(length(rv - vec2(0.75, 0.0)) - 0.75, 0.004) + ln(length(rv + vec2(0.75, 0.0)) - 0.75, 0.004) * 0.7 + ln(rv.x * 1.3 - rv.y, 0.004) * 0.5;
+        }
+        // lanceta de vitral em cada lado, entre os feixes de colunas
+        vec2 wq = vec2(ax - 0.62, q.y + 0.05);
+        float win = ogive(wq, 0.1, 0.3, 2.3);
+        vec3 wall = stone * (frame * (0.9 + uBeat * 0.6) + shafts * 0.7 + ribs * 0.5) * (0.5 + amp * 0.8);
+        if (win > 0.0) {
+          // montante no meio e um trevo no alto, como na janela de verdade
+          float mull = ln(wq.x, 0.006) * step(wq.y, 0.28);
+          wall = glass(q, id, amp) * (1.0 - mull) * smoothstep(0.0, 0.012, win) + stone * mull * 0.6;
+        } else {
+          wall += stone * ln(win, 0.006) * 0.8;
+        }
+        // arcada cega embaixo: fileira de arquinhos na base da parede
+        vec2 aq = vec2(fract(q.x * 9.0) - 0.5, (q.y + 0.62) * 9.0);
+        if (ax > 0.47 && q.y < -0.4) wall += stone * ln(ogive(aq, 0.34, 0.5, 2.0), 0.05) * 0.45;
+        col += T * wall * fog * near;
+        T *= 1.0 - near * 0.97;
+        if (T < 0.02) break;
+      } else {
+        // a luz dos vitrais vaza pela borda de dentro do arco
+        col += T * uv3(id * 0.17) * exp(-ain * 30.0) * 0.1 * fog * (0.5 + amp);
+      }
+    }
+    col *= 1.0 - 0.3 * dot(uv, uv);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.5);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+catMode.speed = 0.7;
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -4246,6 +4357,7 @@ const MODES = [
   { name: "om", group: omMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
   { name: "mata", group: mtaMode.group, after: false, bloomStrength: 0.12, sym: false, calm: true },
   { name: "buda", group: budMode.group, after: false, bloomStrength: 0.3, sym: false, calm: true },
+  { name: "catedral", group: catMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group]) {
@@ -4302,7 +4414,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -5288,7 +5400,7 @@ function animate() {
       chip("E", "espelhar telas", tileMirror) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;
