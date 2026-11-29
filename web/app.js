@@ -2433,12 +2433,13 @@ function preferPaint(pool) {
   const use = paints.length && Math.random() < 0.75 ? paints : pool;
   return use[(Math.random() * use.length) | 0];
 }
+// tarô: só estátuas (as pinturas ficam pro oráculo e pro mahal)
 function pickFrom(tags) {
   for (const t of tags.split(" ")) {
-    const pool = tarotPools[t];
-    if (pool && pool.length) return preferPaint(pool);
+    const pool = (tarotPools[t] || []).filter((tx) => !tx.userData.paint);
+    if (pool.length) return pool[(Math.random() * pool.length) | 0];
   }
-  const any = tarotPools.any;
+  const any = tarotPools.any.filter((tx) => !tx.userData.paint);
   return any.length ? any[(Math.random() * any.length) | 0] : null;
 }
 function setFig(F, tx, treat) {
