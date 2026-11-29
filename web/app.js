@@ -2891,6 +2891,40 @@ const sigMode = makePsy(`
     return d;
   }
   ${CHROME_ENV}
+  float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  // tramas de bits: blocos espalhados de 0 e 1, cada um um pedaço de dado correndo.
+  vec3 bits(vec2 uv, float seed){
+    vec2 R = uv * 2.3 + seed;
+    vec2 id = floor(R), l = fract(R);
+    float a = h2(id + seed), b = h2(id + seed + 5.1), c = h2(id + seed + 9.7);
+    if (a > 0.78) return vec3(0.0);
+    vec2 ctr = 0.5 + (vec2(b, c) - 0.5) * 0.3;
+    vec2 hs = vec2(0.16 + 0.2 * c, 0.1 + 0.22 * b);
+    vec2 bd = abs(l - ctr) - hs;
+    if (max(bd.x, bd.y) > 0.0) return vec3(0.0);
+    float life = smoothstep(-0.2, 0.5, sin(uTime * (0.15 + b * 0.25) + a * 40.0));
+    float N = 12.0 + floor(c * 3.0) * 5.0;
+    vec2 g = l * N;
+    vec2 cell = floor(g);
+    float rowH = h2(vec2(cell.y, a * 91.0));
+    // cada linha corre na sua velocidade, pra um lado ou pro outro
+    float sh = floor(uTime * (1.0 + rowH * 5.0) * (rowH > 0.5 ? 1.0 : -1.0));
+    vec2 cf = fract(g) - 0.5;
+    vec2 cid = vec2(cell.x + sh, cell.y);
+    float bit = step(0.5, h2(cid + id * 17.0));
+    float hot = step(0.94, h2(cid + id * 3.0 + floor(uTime * 3.0)));
+    // 0 e 1 escritos: o zero é um anel oval, o um tem bandeira e pé
+    float zr = length(cf / vec2(0.2, 0.31));
+    float zero = smoothstep(0.62, 0.72, zr) * smoothstep(1.05, 0.95, zr);
+    float one = step(abs(cf.x - 0.02), 0.055) * step(abs(cf.y), 0.31);
+    one = max(one, step(abs(cf.x), 0.17) * step(abs(cf.y + 0.27), 0.045));
+    one = max(one, step(abs(cf.x + 0.07 - (cf.y - 0.2) * 0.9), 0.05) * step(abs(cf.y - 0.2), 0.11) * step(cf.x, 0.02));
+    float m = mix(zero, one, bit);
+    // cada coluna brilha com uma faixa do som
+    m *= 0.55 + 1.1 * fft(h2(vec2(cell.x, a)) * 0.6 + 0.02);
+    vec3 colr = uv3(0.08 + b * 0.35);
+    return (colr * (0.5 + uBeat * 0.35) + vec3(1.0) * hot * (0.3 + uBeat * 0.9)) * m * life;
+  }
   vec3 nrm(vec3 p){
     vec2 e = vec2(0.003, 0.0);
     return normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
@@ -2908,11 +2942,10 @@ const sigMode = makePsy(`
   }
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-    // fundo: traços horizontais de glitch, piscando no kick
-    float row = floor(uv.y * 95.0);
-    float hr = hh(row + floor(uTime * 2.5) * 7.0);
-    float dash = step(0.88, hr) * step(fract(uv.x * (1.5 + hr * 5.0) + hr * 13.0), 0.18 + 0.3 * hh(row * 3.1));
-    vec3 col = uv3(0.1 + hr * 0.2) * dash * (0.15 + uBeat * 0.3);
+    // fundo: escuro com um brilho fundo, e tramas de bits espalhadas em duas profundidades
+    vec3 col = uv3(0.62) * 0.05 * exp(-dot(uv, uv) * 1.6) * (1.0 + uBass * 0.8);
+    col += bits(uv * 0.8 + vec2(uTime * 0.004, 0.0), 3.7) * 0.4;
+    col += bits(uv * 1.45 + vec2(-uTime * 0.007, 0.11), 11.3);
     vec3 ro = vec3(0.0, 0.0, -5.6);
     vec3 rd = normalize(vec3(uv, 1.6));
     mat2 ry = rot(sin(uTime * 0.19) * 0.25);
@@ -3312,18 +3345,27 @@ const omMode = makePsy(`
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
     float r = length(uv);
-    // figura de Chladni: linhas onde a placa não vibra, em grão de areia
+    // a placa inteira coberta de areia. O som do Om sai do centro em anéis e se soma
+    // à figura de Chladni: a areia foge de onde a placa vibra e assenta onde ela não vibra
     vec2 c = uv * 1.5;
     float ch = cos(uCh.x * PI * c.x) * cos(uCh.y * PI * c.y) - cos(uCh.y * PI * c.x) * cos(uCh.x * PI * c.y);
-    float sand = smoothstep(0.14, 0.0, abs(ch)) * (0.35 + 0.65 * step(0.45, oh2(floor(uv * 420.0) + floor(uTime * 12.0))));
-    vec3 col = uv3(0.55 + r * 0.25) * sand * (0.2 + uMid * 0.45) * smoothstep(0.22, 0.5, r);
-    // ondas de som saindo do centro
-    col += uv3(0.3) * pow(max(0.0, sin(r * 36.0 - uTravel * 1.4)), 26.0) * exp(-r * 1.6) * (0.1 + uBass * 0.3);
-    // ecos do Om: cópias do contorno que crescem e somem
+    ch += 0.55 * sin(r * (11.0 + uCh.x * 2.5) - uTravel * 0.7) * exp(-r * 1.1) * (0.5 + uBass * 1.2);
+    float ach = abs(ch);
+    // no kick a areia salta e se espalha; depois assenta de novo nas linhas
+    float dens = exp(-ach * (10.0 - 6.0 * uBeat)) * 0.95 + 0.03 + uBass * 0.08 + uBeat * 0.08;
+    // grão assentado fica parado; grão solto dança
+    float tick = ach > 0.1 ? floor(uTime * 16.0) : 0.0;
+    float g1 = oh2(floor(uv * 560.0) + tick * 3.7);
+    float g2 = oh2(floor(uv * 270.0) + 31.0 + tick * 1.3);
+    float grain = step(g1, dens) * (0.45 + 0.55 * oh2(floor(uv * 560.0) + 9.0)) + step(g2, dens * 0.55) * 0.5;
+    vec3 sandC = mix(vec3(1.0, 0.82, 0.55), uv3(0.55 + r * 0.25), 0.5);
+    vec3 col = sandC * grain * (0.3 + uMid * 0.4 + uBeat * 0.15);
+    // ecos do Om: o contorno se repete pra fora, desenhado em areia
     for (int k = 0; k < 4; k++) {
       float ph = fract(uTravel * 0.045 + float(k) * 0.25);
       float v = om(uv / (1.0 + ph * 1.7));
-      col += uv3(0.05 + float(k) * 0.2) * smoothstep(0.1, 0.0, abs(v - 0.5)) * (1.0 - ph) * (1.0 - ph) * 0.55;
+      float line = smoothstep(0.16, 0.0, abs(v - 0.5)) * (1.0 - ph) * (1.0 - ph);
+      col += mix(vec3(1.0, 0.85, 0.6), uv3(0.05 + float(k) * 0.2), 0.6) * step(g1, line * 1.4) * 0.8;
     }
     // o Om: ouro com brilho correndo, contorno claro e halo
     vec2 op = uv / (1.0 + uBass * 0.05 + uBeat * 0.02);
@@ -3348,6 +3390,7 @@ const omSt = { i: 0, target: new THREE.Vector2(1, 2) };
 // portal: dentro dele arde um sol que pulsa com o grave. Contornos do ankh se
 // expandem como ondas, e um campo de ankhs pequenos sobe devagar ao fundo.
 const ankMode = makePsy(`
+  uniform float uUnity;
   ${CHROME_ENV}
   // distância ao ankh (< 0 dentro) e, em .y, distância ao miolo do laço (< 0 no buraco)
   vec2 sdAnkh(vec2 p){
@@ -3362,54 +3405,82 @@ const ankMode = makePsy(`
     float stem = max(abs(st.x) - sw, abs(st.y) - 0.275);
     return vec2(min(loop, min(bar, stem)), e + 0.036);
   }
+  float ah(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  // uma camada da multidão: cada ankh é um indivíduo, com cor, tamanho, balanço,
+  // coração e tempo de vida próprios (nasce, vive, some, e outro nasce no lugar)
+  vec3 crowd(vec2 uv, float scale, float seed){
+    // fileiras em perspectiva: cada fileira 20% menor que a da frente, até o horizonte
+    float v = clamp(uv.y + 0.5, 0.0, 0.9995);
+    float k = min(floor(log(1.0 - v) / log(0.8)), 20.0);
+    float rk = pow(0.8, k);
+    float hk = 0.2 * rk;
+    float gx = uv.x / hk + mod(k, 2.0) * 0.5;
+    vec2 id = vec2(floor(gx), k);
+    vec2 l = vec2(fract(gx) - 0.5, (v - (1.0 - rk)) / hk - 0.5);
+    float far = exp(-k * 0.11);
+    float h = ah(id + seed), h2 = ah(id + seed + 7.3), h3 = ah(id + seed + 19.1);
+    float life = smoothstep(0.0, 0.25, sin(PI * fract(h3 + uTime * 0.02 * (0.5 + h2))));
+    float sz = 0.78 + 0.3 * h2;
+    // coração: cada um bate no seu ritmo; na unidade, todos batem juntos no kick
+    float own = pow(max(0.0, sin(uTime * (2.0 + h * 2.5) + h3 * 6.28)), 6.0);
+    float heart = mix(own, uBeat, uUnity);
+    float d = sdAnkh(l * 1.25 / sz + vec2(0.0, 0.03)).x * sz / 1.25;
+    float px = fwidth(l.y);
+    float fill = smoothstep(px, -px, d);
+    // sólido: relevo e luz de cima, como metal fundido
+    vec2 gr = vec2(dFdx(d), dFdy(d));
+    gr /= max(length(gr), 1e-5);
+    float bev = smoothstep(0.0, 0.06, -d);
+    float lit = dot(gr, normalize(vec2(0.45, -0.9))) * (1.0 - bev);
+    float shade = 0.5 + 0.5 * bev + lit * 0.55;
+    float spec = pow(max(0.0, lit), 3.0) * 0.9;
+    // onda de vida: sai do centro a cada batida e acende quem ela toca
+    vec2 cc = vec2((id.x + 0.5) * hk, (1.0 - rk) - 0.5);
+    float wave = exp(-abs(length(cc) - uRipple * 0.07) * 7.0) * uRippleA;
+    float amp = fft(h * 0.5 + 0.02);
+    vec3 c = mix(uv3(h * 0.9 + seed * 0.17), vec3(1.0, 0.78, 0.4), 0.3);
+    float glow = 0.3 + heart * 0.45 + amp * 0.6 + wave * 1.2;
+    return (c * shade * glow + vec3(1.0, 0.95, 0.85) * spec * (0.3 + glow * 0.5)) * fill * life * (0.35 + 0.65 * far);
+  }
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-    vec2 p = (uv + vec2(0.0, 0.03)) / (0.9 + uBass * 0.03);
     vec3 col = vec3(0.0);
-    // fundo: campo de ankhs pequenos subindo, bem apagado
-    vec2 g = uv * 4.5 + vec2(0.0, -uTravel * 0.05);
-    vec2 gi = floor(g);
-    vec2 gl = (fract(g) - 0.5) * 1.5;
-    float small = sdAnkh(gl + vec2(0.0, 0.02)).x;
-    col += uv3(0.6 + gi.x * 0.07) * smoothstep(0.02, 0.0, abs(small)) * 0.07 * (0.6 + fft(fract(gi.y * 0.13) * 0.5));
-    // ondas: o contorno do ankh se expande e some
-    for (int k = 0; k < 3; k++) {
-      float ph = fract(uTravel * 0.04 + float(k) / 3.0);
-      float sc = 1.0 + ph * 1.5;
-      float dk = sdAnkh(p / sc).x * sc;
-      col += uv3(0.08 + float(k) * 0.15) * smoothstep(0.012, 0.0, abs(dk)) * (1.0 - ph) * (1.0 - ph) * 0.45;
+    // a multidão: fileiras firmes, de pé, mais de mil indivíduos
+    col += crowd(uv, 24.0, 1.0);
+    // o horizonte: de lá vem a luz
+    col += mix(vec3(1.0, 0.7, 0.3), uv3(0.1), 0.4) * exp(-(0.5 - uv.y) * 9.0) * (0.35 + uBass * 0.5);
+    col *= 1.0 - 0.55 * uUnity;
+    // unidade: no drop, todos são um só. O grande ankh de ouro aparece e todos batem juntos
+    if (uUnity > 0.01) {
+      vec2 p = (uv + vec2(0.0, 0.03)) / (0.9 + uBass * 0.03);
+      vec2 d = sdAnkh(p);
+      vec3 big = vec3(0.0);
+      float cover = 0.0;
+      if (d.y < 0.0) {
+        vec2 sq = p - vec2(0.0, 0.25);
+        float sr = length(sq), sa = atan(sq.y, sq.x);
+        big = mix(vec3(1.0, 0.85, 0.5), uv3(0.08), 0.35) * (exp(-sr * (14.0 - uBass * 6.0)) * 1.6 + pow(max(0.0, sin(sa * 12.0 + uSpin * 0.6)), 6.0) * smoothstep(0.2, 0.03, sr) * 0.55) * (0.8 + uBeat * 0.5);
+        cover = 0.85;
+      }
+      if (d.x < 0.0) {
+        vec2 e2 = vec2(0.003, 0.0);
+        vec2 grad = vec2(sdAnkh(p + e2.xy).x - sdAnkh(p - e2.xy).x, sdAnkh(p + e2.yx).x - sdAnkh(p - e2.yx).x) / 0.006;
+        float bevel = smoothstep(0.03, 0.0, -d.x);
+        vec3 n = normalize(vec3(grad * bevel * 1.6 + p * 0.25, -1.0));
+        vec3 metal = env(reflect(vec3(0.0, 0.0, 1.0), n));
+        vec3 gold = mix(vec3(1.0, 0.74, 0.28), uv3(0.08), 0.25);
+        big = metal * gold * 1.25 * (0.75 + 0.25 * bevel) + vec3(1.0) * pow(max(0.0, dot(metal, vec3(0.33)) - 0.9), 2.0) * 0.6;
+        cover = 1.0;
+      }
+      col = mix(col, big, cover * uUnity);
+      col += vec3(1.0, 0.9, 0.7) * smoothstep(0.004, 0.0, abs(d.x)) * (0.35 + uBeat * 0.5) * uUnity;
     }
-    vec2 d = sdAnkh(p);
-    // o sol dentro do laço: portal de luz, com raios girando
-    if (d.y < 0.0) {
-      vec2 sq = p - vec2(0.0, 0.25);
-      float sr = length(sq), sa = atan(sq.y, sq.x);
-      float sun = exp(-sr * (14.0 - uBass * 6.0));
-      float rays = pow(max(0.0, sin(sa * 12.0 + uSpin * 0.6)), 6.0) * smoothstep(0.2, 0.03, sr);
-      col = mix(vec3(1.0, 0.85, 0.5), uv3(0.08), 0.35) * (sun * 1.6 + rays * 0.55) * (0.8 + uBeat * 0.5) + uv3(0.55) * 0.05;
-    }
-    // sombra projetada, pra peça destacar do fundo
-    col *= smoothstep(-0.01, 0.05, d.x);
-    if (d.x < 0.0) {
-      // metal: borda chanfrada, miolo plano; a cor vem do reflexo do estúdio
-      vec2 e2 = vec2(0.003, 0.0);
-      vec2 grad = vec2(sdAnkh(p + e2.xy).x - sdAnkh(p - e2.xy).x, sdAnkh(p + e2.yx).x - sdAnkh(p - e2.yx).x) / 0.006;
-      float bevel = smoothstep(0.03, 0.0, -d.x);
-      vec3 n = normalize(vec3(grad * bevel * 1.6 + p * 0.25, -1.0));
-      vec3 r = reflect(vec3(0.0, 0.0, 1.0), n);
-      vec3 metal = env(r);
-      // ouro: o reflexo tingido, com o brilho branco preservado
-      vec3 gold = mix(vec3(1.0, 0.74, 0.28), uv3(0.08), 0.25);
-      metal = metal * gold * 1.25 + vec3(1.0) * pow(max(0.0, dot(metal, vec3(0.33)) - 0.9), 2.0) * 0.6;
-      col = metal * (0.75 + 0.25 * bevel) + gold * 0.04;
-    }
-    // filete de luz no contorno
-    col += vec3(1.0, 0.9, 0.7) * smoothstep(0.004, 0.0, abs(d.x)) * (0.35 + uBeat * 0.5);
-    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.3);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.35);
     gl_FragColor = vec4(col, 1.0);
   }
 `);
 
+ankMode.u.uUnity = { value: 0 };
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -4349,6 +4420,11 @@ function animate() {
       const yTop = (lm.top[1] - 0.5) * hg + 0.03;
       const yBase = (lm.base[1] - 0.5) * hg - 0.01;
       u.uScanY.value = yTop - O.scan * (yTop - yBase);
+    }
+    if (pm === ankMode) {
+      // unidade: no drop e nas últimas 4 batidas de cada 32, a multidão vira um só
+      const want = (mus.state === "drop" && t - mus.dropT < 6) || mus.beats % 32 >= 28 ? 1 : 0;
+      u.uUnity.value += (want - u.uUnity.value) * (want ? 0.08 : 0.02);
     }
     if (pm === omMode) {
       // a figura de areia muda a cada 8 batidas, deslizando de uma forma pra outra
