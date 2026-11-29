@@ -6,7 +6,7 @@
 <p align="center">
   <img src="docs/kali.jpg" width="32%" alt="kali" />
   <img src="docs/om.jpg" width="32%" alt="om" />
-  <img src="docs/ankh.jpg" width="32%" alt="ankh" />
+  <img src="docs/teia.jpg" width="32%" alt="teia" />
 </p>
 
 O Visia escuta o som que está tocando no computador e desenha em tempo real: fractais, simetrias, cores de luz negra e um tarô psicodélico com divindades e criaturas. Ele percebe a batida, o BPM, as viradas e o drop, e muda o visual junto com a música.
@@ -57,7 +57,7 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 | `H` | esconde/mostra o painel de comandos |
 | `Q` | sair |
 
-**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · oráculo · totem · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · ankh · teia · micélio
+**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · oráculo · totem · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · teia · micélio
 
 ### Suas imagens no tarô
 

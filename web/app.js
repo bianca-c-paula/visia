@@ -3934,7 +3934,6 @@ const MODES = [
   { name: "mahal", group: mahMode.group, after: false, bloomStrength: 0.22, sym: false, calm: true },
   { name: "kali", group: kalMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
   { name: "om", group: omMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
-  { name: "ankh", group: ankMode.group, after: false, bloomStrength: 0.3, sym: false, calm: true },
   { name: "teia", group: teiMode.group, after: false, bloomStrength: 0.35, sym: false, calm: false },
   { name: "micélio", group: micMode.group, after: false, bloomStrength: 0.4, sym: false, calm: true },
 ];
@@ -3993,7 +3992,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u", "i"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "u", "i"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -4885,7 +4884,7 @@ function animate() {
       chip("A", "telas auto", autoTiles) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N U I")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;
