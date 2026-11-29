@@ -2,6 +2,15 @@
 <html>
 <head>
 <meta charset="utf-8" />
+<title>Visia</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Visia" />
+<meta name="theme-color" content="#04060a" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="apple-touch-icon" href="assets/icon-180.png" />
 <style>
   html, body { margin: 0; height: 100%; background: #04060a; overflow: hidden; }
   canvas { display: block; }
@@ -52,6 +61,22 @@
   #cfg button.on { background: #57ff3d; border-color: #57ff3d; color: #04060a; opacity: 1; font-weight: 600; }
   #cfg .foot { margin-top: 18px; text-align: right; }
   body.festa { cursor: none; }
+  /* celular: sem rolagem nem zoom do navegador; barra de toque embaixo */
+  html.touch, html.touch body { position: fixed; inset: 0; touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
+  #touchbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px;
+    padding: 10px 8px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(4,6,10,0.85));
+    font: 14px "SF Mono", Menlo, monospace; color: #e6f0f7; opacity: 0; pointer-events: none; transition: opacity 0.4s;
+  }
+  body.bar #touchbar { opacity: 1; pointer-events: auto; }
+  #touchbar button {
+    font: inherit; color: inherit; min-width: 44px; min-height: 44px; padding: 0 10px; border-radius: 10px;
+    border: 1px solid rgba(230,240,247,0.3); background: rgba(4,6,10,0.55);
+  }
+  #touchbar button.on { background: #57ff3d; border-color: #57ff3d; color: #04060a; font-weight: 600; }
+  #tbname { min-width: 76px; text-align: center; font-weight: 600; }
+  html.touch #onboard { padding: 24px; box-sizing: border-box; }
+  html.touch #hud.err { display: block !important; left: 14px; right: 14px; bottom: auto; top: calc(14px + env(safe-area-inset-top)); font-size: 13px; }
 </style>
 <script type="importmap">
 {

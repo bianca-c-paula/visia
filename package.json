@@ -1,7 +1,7 @@
 {
   "name": "visia",
   "productName": "Visia",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Visuais psicodélicos que dançam com a música, pra projetar em festas.",
   "main": "electron/main.js",
   "author": "Bianca Melo",

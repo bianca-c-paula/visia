@@ -122,7 +122,11 @@ const renderer = new THREE.WebGLRenderer({
   antialias: false,
   powerPreference: "high-performance",
 });
-const perf = { max: Math.min(devicePixelRatio, 1.5), ratio: Math.min(devicePixelRatio, 1.5), avg: 16.7, last: 0 };
+// celular ou tablet no navegador (toque, sem teclado): menos resolução, menos imagens,
+// controles na tela e som pelo microfone a partir do primeiro toque
+const IS_TOUCH = !IS_ELECTRON && (matchMedia("(pointer: coarse)").matches || /[?&]touch\b/.test(location.search));
+if (IS_TOUCH) document.documentElement.classList.add("touch");
+const perf = { max: Math.min(devicePixelRatio, IS_TOUCH ? 1.25 : 1.5), ratio: Math.min(devicePixelRatio, IS_TOUCH ? 1.0 : 1.5), avg: 16.7, last: 0 };
 renderer.setPixelRatio(perf.ratio);
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
@@ -467,13 +471,23 @@ async function startAnalysers(stream, label) {
   freq = new Uint8Array(analyser.frequencyBinCount);
   nlog(`audio ok input=${label}`);
 }
-initAudio().catch((e) => {
-  nlog(`audio ERRO ${e.name}: ${e.message}`);
-  hud.className = "err";
-  hud.textContent = IS_ELECTRON
-    ? "sem acesso ao som do sistema — feche e abra o Visia de novo"
-    : "sem acesso ao áudio — libera o microfone em Ajustes → Privacidade → Microfone → Visia, e reabre o app";
-});
+let audioAsked = false;
+function askAudio() {
+  if (audioAsked) return;
+  audioAsked = true;
+  initAudio().catch((e) => {
+    nlog(`audio ERRO ${e.name}: ${e.message}`);
+    audioAsked = !IS_TOUCH;
+    hud.className = "err";
+    hud.textContent = IS_ELECTRON
+      ? "sem acesso ao som do sistema — feche e abra o Visia de novo"
+      : IS_TOUCH
+        ? "sem microfone — toque de novo e permita o microfone"
+        : "sem acesso ao áudio — libera o microfone em Ajustes → Privacidade → Microfone → Visia, e reabre o app";
+    if (IS_TOUCH) document.body.classList.add("micerr");
+  });
+}
+if (!IS_TOUCH) askAudio();
 
 function bassEnergy() {
   let s = 0;
@@ -2118,6 +2132,15 @@ function addImage(url) {
   texLoader.load(
     url,
     (tx) => {
+      if (IS_TOUCH && Math.max(tx.image.width, tx.image.height) > 900) {
+        const k = 900 / Math.max(tx.image.width, tx.image.height);
+        const cv = document.createElement("canvas");
+        cv.width = Math.round(tx.image.width * k);
+        cv.height = Math.round(tx.image.height * k);
+        cv.getContext("2d", { willReadFrequently: true }).drawImage(tx.image, 0, 0, cv.width, cv.height);
+        tx.image = cv;
+        tx.needsUpdate = true;
+      }
       tx.colorSpace = THREE.SRGBColorSpace;
       tx.minFilter = THREE.LinearFilter;
       tx.userData.aspect = tx.image.width / tx.image.height;
@@ -2246,6 +2269,15 @@ function addImage(url) {
   }
   list ||= [];
   nlog(`tarô: ${list.length} imagens`);
+  if (IS_TOUCH) {
+    // no máximo 4 de cada família (prefixo do nome), pra caber na memória do celular
+    const seen = {};
+    list = list.filter((u) => {
+      const fam = decodeURIComponent(u.split("/").pop()).split("-")[0];
+      seen[fam] = (seen[fam] || 0) + 1;
+      return seen[fam] <= (fam === "cma" ? 10 : fam === "kg" ? 6 : 4);
+    });
+  }
   list.slice(0, 400).forEach(addImage);
 })();
 
@@ -2934,7 +2966,7 @@ const cosMode = makePsy(`
       s += 0.1;
     }
     v = mix(vec3(length(v)), v, 0.95) * 0.0085 * (0.75 + uBass * 0.6 + uBeat * 0.3);
-    v = pow(v, vec3(1.3)) * 2.4;
+    v = pow(v, vec3(1.2)) * 3.4;
     v = v / (1.0 + max(max(v.r, v.g), v.b) * 0.7);
     gl_FragColor = vec4(v, 1.0);
   }
@@ -2966,8 +2998,8 @@ const CHROME_ENV = `
     c += uv3(0.1) * 2.2 * panel(az, y, 2.4, 0.07, -0.5, 0.75);
     c += uv3(0.55) * 2.2 * panel(az, y, -0.6, 0.05, -0.6, 0.7);
     c += uv3(0.3) * 1.2 * smoothstep(0.985, 1.0, sin(y * 14.0 - uTravel * 0.25)) * step(y, 0.0);
-    // estrobo de frente, no kick
-    c += vec3(1.0) * pow(max(0.0, -r.z), 40.0) * uBeat * 2.5;
+    // luz de frente: respira com o kick, sem piscar (era um estrobo)
+    c += vec3(1.0) * pow(max(0.0, -r.z), 40.0) * (0.35 + uBeat * 0.4);
     return c;
   }
 `;
@@ -3602,9 +3634,9 @@ const kalMode = makePsy(`
     float dl = dot(col, vec3(0.299, 0.587, 0.114));
     float gr = kh2(floor(vUv * uRes / 2.0)).x - 0.5;
     float dt = smoothstep(0.22, 0.62, dl + gr * 0.16);
-    vec3 duo = mix(uv3(0.62) * 0.7, uv3(0.08) * 1.2, dt) * (0.6 + 0.6 * dl);
-    col = mix(col, duo, 0.72);
-    col *= 0.9 + uBeat * 0.12;
+    vec3 duo = mix(uv3(0.62) * 0.95, uv3(0.08) * 1.3, dt) * (0.75 + 0.6 * dl);
+    col = mix(col, duo, 0.66);
+    col *= 1.12 + uBeat * 0.1;
     // a tinta do arco de fogo vai por cima de tudo, com a cor original da chama
     if (fireGate > 0.0) {
       vec4 sp = fireSprite(firePick, fireUV);
@@ -4846,7 +4878,10 @@ const ferMode = makePsy(`
       col += vec3(0.8, 0.9, 1.0) * exp(-dep * 90.0) * 0.12;
     }
     col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.35) * 1.25;
-    col = clamp(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.15), 0.0, 1.0);
+    col = clamp(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.3), 0.0, 1.0);
+    // contraste firme: bicho de pelo claro não pode virar névoa cinza
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.85);
+    col = pow(col, vec3(1.25));
     col *= 1.0 - 0.3 * dot(uv, uv);
     gl_FragColor = vec4(col, 1.0);
   }
@@ -5478,6 +5513,65 @@ function dismissOnboard() {
 
 window.pressKey = (k) =>
   dispatchEvent(new KeyboardEvent("keydown", { key: k }));
+if (IS_TOUCH) {
+  document.body.classList.add("nohud");
+  const bar = document.createElement("div");
+  bar.id = "touchbar";
+  const btn = (label, fn, id) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    if (id) b.id = id;
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      fn();
+      paintBar();
+    });
+    bar.appendChild(b);
+    return b;
+  };
+  btn("‹", () => window.setMode(mode - 1));
+  const nameEl = document.createElement("span");
+  nameEl.id = "tbname";
+  bar.appendChild(nameEl);
+  btn("›", () => window.setMode(mode + 1));
+  btn("cor", () => window.cyclePalette());
+  const autoB = btn("auto", () => window.toggleFesta());
+  btn("telas", () => setTiles(tileIdx >= 4 ? 0 : tileIdx + 1));
+  document.body.appendChild(bar);
+  const paintBar = () => {
+    nameEl.textContent = MODES[mode].name;
+    autoB.classList.toggle("on", festa);
+  };
+  setInterval(paintBar, 500);
+  let barT = 0;
+  const showBar = () => {
+    document.body.classList.add("bar");
+    clearTimeout(barT);
+    barT = setTimeout(() => document.body.classList.remove("bar"), 4500);
+  };
+  // primeiro toque: some a abertura e liga o microfone. Depois: toque mostra a barra,
+  // arrastar pro lado troca de visual
+  let sx = 0, sy = 0, st = 0;
+  addEventListener("pointerdown", (e) => {
+    sx = e.clientX; sy = e.clientY; st = performance.now();
+    dismissOnboard();
+    askAudio();
+  });
+  addEventListener("pointerup", (e) => {
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && performance.now() - st < 700) window.setMode(mode + (dx < 0 ? 1 : -1));
+    showBar();
+    paintBar();
+  });
+  // a abertura fala de teclas; no celular vale o toque
+  const parts = onboard.firstElementChild ? onboard.firstElementChild.children : [];
+  if (parts[2]) parts[2].style.display = "none";
+  if (parts[3]) {
+    parts[3].style.cssText = "margin-top: 28px; line-height: 1.9; opacity: 0.85;";
+    parts[3].innerHTML = "toque para começar<br/>permita o microfone<br/>arraste pro lado pra trocar de visual";
+  }
+  onboard.style.display = "flex";
+}
 
 addEventListener("keydown", (e) => {
   dismissOnboard();
@@ -5590,7 +5684,7 @@ function onBreak() {
 }
 function onDrop() {
   // ênfase: flash + visual intenso + paleta nova. No automático o flash é só um sopro de luz
-  mus.flash = festa ? 0.3 : 1;
+  mus.flash = 0.3;
   if (autoTiles || (festa && autoCfg.tiles)) {
     autoTileStep = 0;
     setTiles(0);
@@ -5875,7 +5969,7 @@ function animate() {
   if (beat) B.detected++;
   framesSinceBeat = beat ? 0 : framesSinceBeat + 1;
 
-  glitch.enabled = glitchWanted && bass > 0.8 && Math.random() < 0.35;
+  glitch.enabled = glitchWanted && bass > 0.8 && Math.random() < 0.1;
   updateMusic(bass, mid, beat, high);
 
   for (let i = 0; i < 512; i++) {
