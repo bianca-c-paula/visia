@@ -2663,15 +2663,45 @@ const croMode = makePsy(`
     d += 0.035 * uBeat * sin(p.x * 9.0 + uTime * 6.0) * sin(p.y * 8.0) * sin(p.z * 7.0);
     return d;
   }
-  // estúdio preto com tubos de neon: é isso que o cromo reflete
+  // Cromo de verdade é reflexo: céu claro em cima, uma faixa branca estourada
+  // logo acima do horizonte, linha preta no horizonte e chão escuro embaixo,
+  // mais painéis de luz de estúdio. O ambiente gira com a música, então o
+  // reflexo escorre pela superfície.
+  float panel(float az, float y, float azc, float azw, float y0, float y1){
+    float d = abs(mod(az - azc + PI, 2.0 * PI) - PI);
+    return smoothstep(azw, azw * 0.85, d) * smoothstep(y0, y0 + 0.02, y) * smoothstep(y1, y1 - 0.02, y);
+  }
   vec3 env(vec3 r){
-    // céu cinza-escuro em cima, chão preto embaixo: é o que dá cara de metal
-    vec3 c = vec3(0.16) * smoothstep(-0.25, 0.7, r.y);
-    c += uv3(r.y * 0.3 + 0.1) * smoothstep(0.965, 1.0, sin(r.y * 9.0 + uTravel * 0.3)) * 1.5;
-    c += uv3(0.6) * smoothstep(0.975, 1.0, sin(atan(r.z, r.x) * 6.0 + uSpin)) * 1.2;
-    c += vec3(1.0) * pow(max(0.0, r.y), 28.0) * 0.9;
-    c += vec3(1.0) * pow(max(0.0, -r.z), 40.0) * uBeat * 2.0;
-    return c * (0.85 + uBeat * 0.5);
+    float y = r.y;
+    float az = atan(r.z, r.x) + uTravel * 0.06;
+    vec3 c = mix(vec3(0.05, 0.06, 0.08), vec3(0.75, 0.82, 0.95), smoothstep(0.0, 0.85, y));
+    c = mix(c, vec3(1.35), smoothstep(0.0, 0.05, y) * smoothstep(0.26, 0.05, y));
+    if (y < 0.0) c = mix(vec3(0.0), vec3(0.2, 0.18, 0.17), smoothstep(-0.02, -0.9, y));
+    c *= smoothstep(0.0, 0.02, abs(y));
+    // painéis de estúdio: dois brancos grandes, tiras finas na cor da paleta
+    c += vec3(1.8) * panel(az, y, 0.8, 0.42, 0.34, 0.72);
+    c += vec3(1.4) * panel(az, y, -2.2, 0.3, 0.3, 0.6);
+    c += uv3(0.1) * 2.2 * panel(az, y, 2.4, 0.07, -0.5, 0.75);
+    c += uv3(0.55) * 2.2 * panel(az, y, -0.6, 0.05, -0.6, 0.7);
+    c += uv3(0.3) * 1.2 * smoothstep(0.985, 1.0, sin(y * 14.0 - uTravel * 0.25)) * step(y, 0.0);
+    // estrobo de frente, no kick
+    c += vec3(1.0) * pow(max(0.0, -r.z), 40.0) * uBeat * 2.5;
+    return c;
+  }
+  float march(vec3 ro, vec3 rd, int steps){
+    float t = 0.0;
+    for (int i = 0; i < 56; i++) {
+      if (i >= steps) break;
+      float d = map(ro + rd * t);
+      if (d < 0.002) return t;
+      t += d * 0.9;
+      if (t > 8.0) break;
+    }
+    return -1.0;
+  }
+  vec3 nrm(vec3 p){
+    vec2 e = vec2(0.003, 0.0);
+    return normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
   }
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
@@ -2680,26 +2710,27 @@ const croMode = makePsy(`
     mat2 ry = rot(uSpin * 0.15);
     ro.xz = ry * ro.xz;
     rd.xz = ry * rd.xz;
-    float t = 0.0;
-    float hit = 0.0;
-    for (int i = 0; i < 56; i++) {
-      float d = map(ro + rd * t);
-      if (d < 0.002) { hit = 1.0; break; }
-      t += d * 0.9;
-      if (t > 8.0) break;
-    }
     // fundo: preto, com linhas de laser varrendo
     vec3 col = uv3(0.6) * smoothstep(0.496, 0.5, abs(fract(uv.y * 3.0 - uTravel * 0.05) - 0.5)) * 0.25;
     col += uv3(0.1) * smoothstep(0.003, 0.0, abs(uv.x - sin(uTravel * 0.08) * 0.8)) * 0.2;
-    if (hit > 0.5) {
+    float t = march(ro, rd, 56);
+    if (t > 0.0) {
       vec3 p = ro + rd * t;
-      vec2 e = vec2(0.003, 0.0);
-      vec3 n = normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
+      vec3 n = nrm(p);
       vec3 r = reflect(rd, n);
-      float fres = pow(1.0 - max(0.0, dot(-rd, n)), 3.0);
-      col = env(r) * (0.8 + 0.2 * fres) + uv3(0.35) * fres * 0.25;
+      vec3 refl = env(r);
+      // segundo reflexo: as gotas se espelham umas nas outras
+      float t2 = march(p + n * 0.02, r, 28);
+      if (t2 > 0.0) {
+        vec3 p2 = p + n * 0.02 + r * t2;
+        refl = env(reflect(r, nrm(p2))) * 0.8;
+      }
+      // metal: reflete quase tudo, escurece de leve nas dobras
+      float ao = clamp(map(p + n * 0.25) / 0.25, 0.0, 1.0);
+      float fres = pow(1.0 - max(0.0, dot(-rd, n)), 4.0);
+      col = refl * (0.9 + 0.1 * fres) * (0.55 + 0.45 * ao);
     }
-    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.35);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.3);
     gl_FragColor = vec4(col, 1.0);
   }
 `);
@@ -2987,6 +3018,8 @@ addEventListener("keydown", (e) => {
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
+  if (e.key === "s" || e.key === "S") window.toggleCfg();
+  if (e.key === "Escape" && document.body.classList.contains("cfg")) window.toggleCfg();
   if (e.key === "w" || e.key === "W") window.cycleWarp();
   if (e.key === "=") setTiles(tileIdx + 1);
   if (e.key === "-") setTiles(tileIdx - 1);
@@ -3038,38 +3071,52 @@ function goMode(i) {
   trans.next = i;
   trans.phase = "out";
 }
+// O que o performance mode faz sozinho. Editável no painel (tecla S), salvo no aparelho.
+const AUTO_DEFAULT = { modeEvery: 32, palEvery: 64, trails: true, tiles: false, sym: true, modes: {}, pals: {} };
+const autoCfg = structuredClone(AUTO_DEFAULT);
+try {
+  Object.assign(autoCfg, JSON.parse(localStorage.getItem("visia.auto") || "{}"));
+} catch {}
+const saveAuto = () => {
+  try {
+    localStorage.setItem("visia.auto", JSON.stringify(autoCfg));
+  } catch {}
+};
+// desmarcado = fora da rotação (o que não está na lista conta como dentro)
+const modeAllowed = (m) => autoCfg.modes[m.name] !== false;
+const palAllowed = (p) => autoCfg.pals[p.name] !== false;
 function pickMode(filter) {
-  const pool = MODES.map((m, k) => k).filter((k) => k !== mode && filter(MODES[k]));
-  return pool.length ? pool[(Math.random() * pool.length) | 0] : (mode + 1) % MODES.length;
+  let pool = MODES.map((m, k) => k).filter((k) => k !== mode && modeAllowed(MODES[k]) && filter(MODES[k]));
+  if (!pool.length) pool = MODES.map((m, k) => k).filter((k) => k !== mode && modeAllowed(MODES[k]));
+  return pool.length ? pool[(Math.random() * pool.length) | 0] : mode;
 }
-function onPhrase() {
-  // repetição: a cada frase de 32 batidas, uma nova ideia
-  if (festa && mus.beats - lastSwitchBeat >= 32) {
-    lastSwitchBeat = mus.beats;
-    goMode(pickMode((m) => (mus.state === "break" ? m.calm : true)));
+function nextPalette() {
+  for (let k = 1; k <= PALETTES.length; k++) {
+    const i = (palIdx + k) % PALETTES.length;
+    if (palAllowed(PALETTES[i])) return setPalette(i);
   }
-  if (festa && mus.beats % 64 === 0) setPalette(palIdx + 1);
 }
+function autoSwitch(filter) {
+  if (!festa || !autoCfg.modeEvery) return;
+  lastSwitchBeat = mus.beats;
+  const next = pickMode(filter);
+  if (next !== mode) goMode(next);
+}
+function onPhrase() {}
 function onBreak() {
-  // respiro: modo calmo, simetria baixa
-  if (festa) {
-    lastSwitchBeat = mus.beats;
-    goMode(pickMode((m) => m.calm));
-  }
+  // respiro: visual calmo
+  autoSwitch((m) => m.calm);
 }
 function onDrop() {
-  // ênfase: flash + modo intenso + paleta nova
+  // ênfase: flash + visual intenso + paleta nova
   mus.flash = 1;
-  if (autoTiles) {
+  if (autoTiles || (festa && autoCfg.tiles)) {
     autoTileStep = 0;
     setTiles(0);
   }
   maestro.uniforms.uFlashCol.value.copy(PAL[(Math.random() * 4) | 0]);
-  if (festa) {
-    lastSwitchBeat = mus.beats;
-    setPalette(palIdx + 1);
-    goMode(pickMode((m) => !m.calm));
-  }
+  if (festa && autoCfg.palEvery) nextPalette();
+  autoSwitch((m) => !m.calm);
 }
 function updateMusic(bass, mid, beat, high = 0) {
   const e = bass * 0.65 + mid * 0.35;
@@ -3101,7 +3148,12 @@ function updateMusic(bass, mid, beat, high = 0) {
       }
     }
     mus.lastBeatT = t;
-    if (autoTiles && mus.beats % 8 === 0) {
+    // automático: troca de visual e de paleta no intervalo configurado
+    if (festa && autoCfg.modeEvery && mus.beats - lastSwitchBeat >= autoCfg.modeEvery) {
+      autoSwitch((m) => (mus.state === "break" ? m.calm : true));
+    }
+    if (festa && autoCfg.palEvery && mus.beats % autoCfg.palEvery === 0) nextPalette();
+    if ((autoTiles || (festa && autoCfg.tiles)) && mus.beats % 8 === 0) {
       if (mus.state === "break") setTiles(0);
       else setTiles(AUTO_TILES[++autoTileStep % AUTO_TILES.length]);
     }
@@ -3111,7 +3163,10 @@ function updateMusic(bass, mid, beat, high = 0) {
     }
   }
   // sem batida por muito tempo (ambient): troca devagar mesmo assim
-  if (festa && t - lastSwitchT > 75 && trans.phase === "none") goMode(pickMode(() => true));
+  if (festa && autoCfg.modeEvery && t - lastSwitchT > 75 && trans.phase === "none") {
+    lastSwitchT = t;
+    autoSwitch(() => true);
+  }
   mus.pulse *= 0.86;
   mus.flash *= 0.9;
 
@@ -3149,7 +3204,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   // rastros: zoom com o grave, giro com os médios (inverte a cada frase), cor com os agudos
   const tu = trail.uniforms;
   const noTrail = figMode || MODES[mode].group === totMode.group;
-  const autoTrail = festa && !noTrail ? (mus.state === "drop" ? 1 : mus.state === "break" ? 0.9 : 0.75) : 0;
+  const autoTrail = festa && autoCfg.trails && !noTrail ? (mus.state === "drop" ? 1 : mus.state === "break" ? 0.9 : 0.75) : 0;
   const trailT = Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
   tu.uAmt.value += (trailT - tu.uAmt.value) * 0.08;
   tu.uZoom.value = 1.008 + bass * 0.03 + mus.pulse * 0.012;
@@ -3169,10 +3224,51 @@ function updateMusic(bass, mid, beat, high = 0) {
 }
 window.toggleFesta = () => {
   festa = !festa;
-  symOn = festa;
+  symOn = festa && autoCfg.sym;
+  if (!festa && autoCfg.tiles && !autoTiles) setTiles(0);
   document.body.classList.toggle("festa", festa);
   lastSwitchBeat = mus.beats;
   lastSwitchT = t;
+};
+// painel "programar o automático": clica pra marcar; fecha com S ou Esc
+const cfgEl = document.createElement("div");
+cfgEl.id = "cfg";
+document.body.appendChild(cfgEl);
+function renderCfg() {
+  const opt = (key, vals, labels) =>
+    vals
+      .map((v, i) => `<button data-set="${key}" data-val="${v}" class="${autoCfg[key] === v ? "on" : ""}">${labels[i]}</button>`)
+      .join("");
+  const tog = (key, label) => `<button data-tog="${key}" class="${autoCfg[key] ? "on" : ""}">${label}</button>`;
+  const list = (kind, items, allowed) =>
+    items.map((it) => `<button data-${kind}="${it.name}" class="${allowed(it) ? "on" : ""}">${it.name}</button>`).join("");
+  cfgEl.innerHTML =
+    `<div class="box"><h1>programar o automático</h1>` +
+    `<p>Vale no performance mode (tecla P). Verde = ligado.</p>` +
+    `<h2>trocar de visual a cada</h2><div>${opt("modeEvery", [16, 32, 64, 128, 0], ["16 batidas", "32", "64", "128", "nunca"])}</div>` +
+    `<h2>visuais na rotação</h2><div>${list("mode", MODES, modeAllowed)}</div>` +
+    `<h2>trocar de cor a cada</h2><div>${opt("palEvery", [32, 64, 128, 0], ["32 batidas", "64", "128", "nunca"])}</div>` +
+    `<h2>paletas na rotação</h2><div>${list("pal", PALETTES, palAllowed)}</div>` +
+    `<h2>efeitos automáticos</h2><div>${tog("trails", "rastros")}${tog("tiles", "multiplicar telas")}${tog("sym", "simetria")}</div>` +
+    `<div class="foot"><button data-reset="1">voltar ao padrão</button><button data-close="1" class="on">pronto</button></div></div>`;
+}
+cfgEl.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.set) autoCfg[d.set] = Number(d.val);
+  if (d.tog) autoCfg[d.tog] = !autoCfg[d.tog];
+  if (d.mode) autoCfg.modes[d.mode] = autoCfg.modes[d.mode] === false;
+  if (d.pal) autoCfg.pals[d.pal] = autoCfg.pals[d.pal] === false;
+  if (d.reset) Object.assign(autoCfg, structuredClone(AUTO_DEFAULT));
+  if (d.close) return window.toggleCfg();
+  if (festa) symOn = autoCfg.sym;
+  saveAuto();
+  renderCfg();
+});
+window.toggleCfg = () => {
+  const open = document.body.classList.toggle("cfg");
+  if (open) renderCfg();
 };
 window.toggleSym = () => {
   symOn = !symOn;
@@ -3668,7 +3764,7 @@ function animate() {
       chip("A", "telas auto", autoTiles) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;

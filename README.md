@@ -53,6 +53,7 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 | `P` | **performance mode**: esconde os textos e o cursor, e o Visia troca visuais e cores sozinho no ritmo da música |
 | `G` | glitch |
 | `F` | tela cheia |
+| `S` | programar o automático: de quanto em quanto tempo troca visual e cor, quais visuais e paletas entram, quais efeitos ligam sozinhos |
 | `H` | esconde/mostra o painel de comandos |
 | `Q` | sair |
 

@@ -34,6 +34,23 @@
   #hud .chip.on { background: #57ff3d; color: #04060a; opacity: 1; font-weight: 600; }
   #hud .chip.on kbd { border-color: rgba(4,6,10,0.5); }
   body.festa #hud, body.nohud #hud { display: none; }
+  /* painel "programar o automático" */
+  #cfg {
+    position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center;
+    background: rgba(4,6,10,0.82); font: 12px "SF Mono", Menlo, monospace; color: #e6f0f7; cursor: default;
+  }
+  body.cfg #cfg { display: flex; }
+  body.cfg { cursor: default !important; }
+  #cfg .box { max-width: 640px; max-height: 90vh; overflow: auto; padding: 22px 26px; border: 1px solid rgba(230,240,247,0.2); border-radius: 10px; background: #0a0d13; }
+  #cfg h1 { margin: 0 0 4px; font-size: 15px; letter-spacing: 0.08em; color: #57ff3d; }
+  #cfg p { margin: 0 0 6px; opacity: 0.6; }
+  #cfg h2 { margin: 16px 0 6px; font-size: 11px; font-weight: 400; opacity: 0.6; text-transform: uppercase; letter-spacing: 0.1em; }
+  #cfg button {
+    font: inherit; color: inherit; cursor: pointer; margin: 0 6px 6px 0; padding: 5px 10px;
+    border: 1px solid rgba(230,240,247,0.25); border-radius: 5px; background: transparent; opacity: 0.6;
+  }
+  #cfg button.on { background: #57ff3d; border-color: #57ff3d; color: #04060a; opacity: 1; font-weight: 600; }
+  #cfg .foot { margin-top: 18px; text-align: right; }
   body.festa { cursor: none; }
 </style>
 <script type="importmap">
@@ -71,6 +88,7 @@
       <b style="color:#e4007c">W</b> &nbsp;derrete<br/>
       <b style="opacity:0.85">F</b> &nbsp;&nbsp;tela cheia&emsp;&emsp;&emsp;&nbsp;
       <b style="opacity:0.85">H</b> &nbsp;esconde os comandos<br/>
+      <b style="opacity:0.85">S</b> &nbsp;&nbsp;programar o automático<br/>
       <b style="opacity:0.85">Q</b> &nbsp;&nbsp;sair
     </div>
     <div style="opacity: 0.6;">toca uma música e aperta qualquer tecla ✧</div>
