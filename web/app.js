@@ -6340,13 +6340,14 @@ function animate() {
     }
     if (pm === mahMode) {
       const M = mahSt;
-      // as portas passam no passo da música: uma por compasso no BPM da faixa, mais rápido
+      // as portas passam no passo da música: perto de uma a cada duas batidas, mais rápido
       // quando a música está intensa, e cada kick dá um empurrão que sobe e desce macio
       M.bpmS = (M.bpmS ?? 120) + ((mus.bpm || 120) - (M.bpmS ?? 120)) * 0.02;
       if (beat) M.push = 1;
       M.push = (M.push ?? 0) * 0.93;
       M.pushS = (M.pushS ?? 0) + (M.push - (M.pushS ?? 0)) * 0.25;
-      const doors = (M.bpmS / 240) * (0.7 + (mus.inten ?? 0.5) * 0.6) * (0.6 + 0.85 * M.pushS);
+      // o BPM pesa mais que linear: a 156 passa quase o dobro de portas que a 120
+      const doors = 0.95 * Math.pow(M.bpmS / 130, 1.5) * (0.75 + (mus.inten ?? 0.5) * 0.5) * (0.6 + 0.85 * M.pushS);
       pm.own = (doors / 0.13) / 60;
       if (!M.last && !M.next) mahPick();
       if (beat && mus.beats - M.picked >= 32) mahPick();
