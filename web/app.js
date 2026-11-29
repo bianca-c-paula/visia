@@ -3401,7 +3401,13 @@ const kalMode = makePsy(`
     // as rachaduras pegam fogo: a chama corre por dentro de cada fresta
     float crackF = (1.0 - gap) * min(1.0, amt * 3.0) * (0.4 + 0.8 * kfbm(uv * 9.0 + vec2(0.0, -uTime * 2.4)));
     col += flame(crackF);
-    col *= 0.82 + uBeat * 0.22;
+    // duotom com grão, como serigrafia: sombra numa cor da paleta, luz na oposta
+    float dl = dot(col, vec3(0.299, 0.587, 0.114));
+    float gr = kh2(floor(vUv * uRes / 2.0)).x - 0.5;
+    float dt = smoothstep(0.22, 0.62, dl + gr * 0.16);
+    vec3 duo = mix(uv3(0.62) * 0.7, uv3(0.08) * 1.2, dt) * (0.6 + 0.6 * dl);
+    col = mix(col, duo, 0.72);
+    col *= 0.9 + uBeat * 0.12;
     gl_FragColor = vec4(col, 1.0);
   }
 `);
