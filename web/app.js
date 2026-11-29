@@ -100,7 +100,8 @@ const renderer = new THREE.WebGLRenderer({
   antialias: false,
   powerPreference: "high-performance",
 });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const perf = { max: Math.min(devicePixelRatio, 1.5), ratio: Math.min(devicePixelRatio, 1.5), avg: 16.7, last: 0 };
+renderer.setPixelRatio(perf.ratio);
 renderer.setSize(innerWidth, innerHeight);
 document.body.appendChild(renderer.domElement);
 
@@ -892,6 +893,7 @@ const portalUniforms = {
   uPal1: { value: PAL[1] },
   uPal2: { value: PAL[2] },
   uPal3: { value: PAL[3] },
+  uPalTex: { value: palTex },
 };
 {
   const quad = new THREE.Mesh(
@@ -907,13 +909,8 @@ const portalUniforms = {
         uniform vec2 uRes; uniform sampler2D uFFT;
         uniform vec3 uPal0; uniform vec3 uPal1; uniform vec3 uPal2; uniform vec3 uPal3;
         varying vec2 vUv;
-        vec3 pal(float t){
-          t = fract(t) * 4.0;
-          vec3 c = mix(uPal0, uPal1, smoothstep(0.0, 1.0, t));
-          c = mix(c, uPal2, smoothstep(1.0, 2.0, t));
-          c = mix(c, uPal3, smoothstep(2.0, 3.0, t));
-          return mix(c, uPal0, smoothstep(3.0, 4.0, t));
-        }
+        uniform sampler2D uPalTex;
+        vec3 pal(float t){ return texture2D(uPalTex, vec2(fract(t), 0.5)).rgb; }
         mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
         vec2 path(float z){ return vec2(sin(z * 0.17) * 1.6, cos(z * 0.13) * 1.1); }
         float gyr(vec3 p){ return dot(sin(p), cos(p.yzx)); }
@@ -940,6 +937,7 @@ const portalUniforms = {
           uv *= rot(uTime * 0.06 + sin(uTime * 0.13) * 0.4);
           vec3 rd = normalize(fw * (1.05 - uBass * 0.25) + uv.x * rt + uv.y * up);
           float t = 0.0;
+          float hit = 0.0;
           vec3 glow = vec3(0.0);
           for (int i = 0; i < 90; i++) {
             vec3 p = ro + rd * t;
@@ -951,12 +949,38 @@ const portalUniforms = {
             vec3 c = pal(k + (side > 0.0 ? 0.0 : 0.5));
             float stripe = 0.6 + 0.4 * sin(p.z * 3.0 - uTime * 4.0 + atan(p.y - path(p.z).y, p.x - path(p.z).x) * 3.0);
             glow += c * (0.014 + amp * amp * 0.05) * stripe / (1.0 + abs(d) * 22.0);
-            if (d < 0.002) break;
+            if (d < 0.002) { hit = 1.0; break; }
             t += d * 0.8;
             if (t > 28.0) break;
           }
-          vec3 col = glow * (0.75 + uMid * 0.9);
+          vec3 col = glow * (0.22 + uMid * 0.3);
           col *= exp(-t * 0.07) * 1.5 + 0.2;
+          // parede de verdade: veias gravadas, relevo, especular e cor furta-cor
+          if (hit > 0.5) {
+            vec3 p = ro + rd * t;
+            vec2 e = vec2(0.004, 0.0);
+            vec3 n = normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
+            float sd = map(p) * 0.0 + side;
+            vec3 q = p;
+            q.xy = path(p.z) + rot(p.z * 0.11 + uTime * 0.25) * (p.xy - path(p.z));
+            // veias em duas escalas, seguindo a própria forma do túnel
+            float v1 = abs(gyr(q * 5.5 + 1.3));
+            float v2 = abs(gyr(q * 13.0 - 2.1));
+            float veins = smoothstep(0.1, 0.0, v1) + smoothstep(0.07, 0.0, v2) * 0.45;
+            float cells = smoothstep(0.35, 0.9, v1) * smoothstep(0.3, 0.8, v2);
+            // relevo: as veias afundam
+            n = normalize(n + 0.35 * vec3(gyr(q * 5.5 + 1.3 + e.xyy), gyr(q * 5.5 + 1.3 + e.yxy), gyr(q * 5.5 + 1.3 + e.yyx)) * 0.0 + 0.25 * sin(q * 13.0));
+            float diff = max(0.0, dot(n, -rd));
+            float fres = pow(1.0 - diff, 3.0);
+            float spec = pow(max(0.0, dot(reflect(rd, n), -rd)), 24.0);
+            float k = p.z * 0.06 - uTime * 0.12 + (sd > 0.0 ? 0.0 : 0.5);
+            float amp = texture2D(uFFT, vec2(0.01 + fract(k) * 0.5, 0.5)).r;
+            vec3 base = pal(k + fres * 0.3 + v1 * 0.08);
+            vec3 surf = base * (0.05 + diff * 0.22) * (0.5 + 0.5 * cells);
+            surf += pal(k + 0.33) * veins * (0.35 + amp * 1.8 + uBeat * 0.6);
+            surf += pal(k + 0.6) * fres * 0.22 + vec3(1.0) * spec * 0.25;
+            col += surf * exp(-t * 0.1) * 1.25;
+          }
           // fim do túnel: núcleo que troca de cor e acende na batida
           col += pal(uTime * 0.05 + 0.25) * (0.03 + uBeat * 0.3) / (0.04 + dot(uv, uv) * 5.0) * 0.06;
           // tonemap que preserva saturação (não lava pro branco)
@@ -3743,6 +3767,23 @@ function animate() {
   }
 
   composer.render();
+
+  // qualidade adaptativa: se a máquina não segura 50 quadros por segundo, baixa a
+  // resolução interna aos poucos; se sobra folga, sobe de volta
+  const nowMs = performance.now();
+  if (perf.last) perf.avg += (Math.min(100, nowMs - perf.last) - perf.avg) * 0.03;
+  perf.last = nowMs;
+  if (frame % 90 === 0 && frame > 180) {
+    let r = perf.ratio;
+    if (perf.avg > 20) r = Math.max(0.5, r - 0.15);
+    else if (perf.avg < 17.2 && r < perf.max) r = Math.min(perf.max, r + 0.1);
+    if (r !== perf.ratio) {
+      perf.ratio = r;
+      renderer.setPixelRatio(r);
+      composer.setPixelRatio(r);
+      nlog(`qualidade: resolução ${r.toFixed(2)}x (quadro ${perf.avg.toFixed(1)} ms)`);
+    }
+  }
 
   if (frame % 30 === 0) {
     const silent = level < 0.001;
