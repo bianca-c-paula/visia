@@ -14,50 +14,70 @@ const PURPLE = new THREE.Color(0xb0_26_ff);
 const BG = new THREE.Color(0x04_06_0a);
 
 // chrome/green/purple: modos clássicos. psy: 4 cores dos shaders de tela cheia.
+// Paletas como rampas: cada uma é um degradê cíclico com hierarquia (um ou dois
+// matizes dominantes, com seus tons escuros e claros, e um acento pequeno), em vez
+// de quatro cores puras de peso igual. Referências: flyers de rave (duas cores +
+// preto), pôsteres psicodélicos dos anos 60 (pares que vibram), Y2K cromado.
 const PALETTES = [
-  // pôr do sol na praia: coral, magenta, âmbar, ameixa
-  { name: "goa", chrome: 0xff_b6_48, green: 0xff_6a_3d, purple: 0xd9_34_7a, psy: [0xff_6a_3d, 0xd9_34_7a, 0xff_b6_48, 0x5b_2a_86] },
-  // ouro, lápis-lazúli, turquesa, areia
-  { name: "egito", chrome: 0x2f_b8_a6, green: 0xe8_b2_3a, purple: 0x1b_2f_9c, psy: [0xe8_b2_3a, 0x1b_2f_9c, 0x2f_b8_a6, 0xf2_df_b3] },
-  // índigo, açafrão, cinza de templo, carmim
-  { name: "shiva", chrome: 0xdc_d3_c0, green: 0x3a_2f_b0, purple: 0xf2_8c_28, psy: [0x3a_2f_b0, 0xf2_8c_28, 0xdc_d3_c0, 0xa3_21_4f] },
-  // luz negra: violeta, magenta, lilás, um toque de lima
-  { name: "uv", chrome: 0xc9_b6_ff, green: 0x5b_2b_ff, purple: 0xd6_1c_ff, psy: [0x5b_2b_ff, 0xd6_1c_ff, 0xc9_b6_ff, 0xc8_ff_3a] },
-  // cidade à noite: verde-água, rosa, roxo fundo, gelo
-  { name: "cyber", chrome: 0x5a_2e_a6, green: 0x16_d9_c9, purple: 0xff_3d_81, psy: [0x16_d9_c9, 0xff_3d_81, 0x5a_2e_a6, 0xd4_f4_ff] },
-  // osso, vermelho sinal, aço, azul grafite
-  { name: "techno", chrome: 0x6f_82_96, green: 0xf2_ef_e6, purple: 0xe5_37_2b, psy: [0xf2_ef_e6, 0xe5_37_2b, 0x6f_82_96, 0x2f_4d_7a] },
-  // musgo, lima, violeta fundo, âmbar
-  { name: "floresta", chrome: 0x5e_3b_9e, green: 0x5f_ae_3c, purple: 0xc6_e0_4a, psy: [0x5f_ae_3c, 0xc6_e0_4a, 0x5e_3b_9e, 0xe8_9b_3c] },
-  // vinho, rosa antigo, ouro velho, creme
-  { name: "vinho", chrome: 0xd9_a4_41, green: 0x8c_1c_3f, purple: 0xe8_6a_92, psy: [0x8c_1c_3f, 0xe8_6a_92, 0xd9_a4_41, 0xf3_e6_d0] },
-  // petróleo, água-marinha, areia, coral
-  { name: "oceano", chrome: 0xf0_d9_a8, green: 0x0f_6e_7a, purple: 0x3f_d0_c9, psy: [0x0f_6e_7a, 0x3f_d0_c9, 0xf0_d9_a8, 0xff_7a_59] },
-  // terracota, ocre, oliva, creme
-  { name: "terra", chrome: 0x7d_8f_3a, green: 0xc6_5a_3a, purple: 0xd9_a0_3f, psy: [0xc6_5a_3a, 0xd9_a0_3f, 0x7d_8f_3a, 0xf0_e2_c4] },
-  // rosa, céu, creme, lavanda
-  { name: "sakura", chrome: 0xff_f0_c2, green: 0xff_8f_c7, purple: 0x8f_d3_ff, psy: [0xff_8f_c7, 0x8f_d3_ff, 0xff_f0_c2, 0xb9_9c_ff] },
-  // neon puro (as originais)
-  { name: "ácido", chrome: 0xe6_f0_f7, green: 0x57_ff_3d, purple: 0xb0_26_ff, psy: [0xff_1f_d8, 0x00_f0_ff, 0xb6_ff_00, 0xff_8a_00] },
-  { name: "rani", chrome: 0xff_d2_7a, green: 0xff_99_33, purple: 0xe4_00_7c, psy: [0xe4_00_7c, 0xff_99_33, 0xff_c4_00, 0x00_a3_a3] },
-  { name: "holi", chrome: 0xff_f3_b0, green: 0x00_e6_76, purple: 0xff_00_a8, psy: [0xff_00_a8, 0xff_e6_00, 0x00_e6_76, 0x29_79_ff] },
-  { name: "mehndi", chrome: 0xff_d5_6b, green: 0x6f_bf_2e, purple: 0xa0_15_3e, psy: [0xa0_15_3e, 0xff_d5_6b, 0x6f_bf_2e, 0xff_7b_00] },
-  { name: "neela", chrome: 0xf5_d7_6e, green: 0x00_d1_c1, purple: 0x3d_2b_ff, psy: [0x3d_2b_ff, 0x00_d1_c1, 0xf5_d7_6e, 0xff_4f_a3] },
-  { name: "diwali", chrome: 0xff_f1_c1, green: 0xff_b3_00, purple: 0xff_3d_00, psy: [0xff_3d_00, 0xff_b3_00, 0xff_f1_c1, 0xc2_18_5b] },
-  { name: "matrix", chrome: 0xd8_ff_e6, green: 0x39_ff_14, purple: 0x0f_8a_3c, psy: [0x39_ff_14, 0x00_ff_9c, 0xd8_ff_e6, 0x0f_8a_3c] },
-  { name: "sangue", chrome: 0xff_e8_e0, green: 0xff_22_33, purple: 0xff_7a_00, psy: [0xff_22_33, 0xff_7a_00, 0xff_d0_00, 0xff_00_66] },
-  { name: "gelo", chrome: 0xff_ff_ff, green: 0x35_d4_ff, purple: 0x3f_70_d1, psy: [0x35_d4_ff, 0x3f_70_d1, 0xff_ff_ff, 0x8a_5c_ff] },
-  { name: "doll", chrome: 0xff_e6_f7, green: 0xff_5e_c4, purple: 0xb0_26_ff, psy: [0xff_5e_c4, 0xb0_26_ff, 0xff_e6_f7, 0xff_9a_d5] },
+  // pôr do sol: âmbar → coral → magenta → ameixa (tons vizinhos)
+  { name: "goa", ramp: [0xffb648, 0xff6a3d, 0xd9347a, 0x7a1f6b, 0x2a0f3d, 0x7a1f6b, 0xd9347a, 0xff6a3d], psy: [0xff6a3d, 0xd9347a, 0xffb648, 0x3b1658] },
+  // flyer de rave: amarelo ácido e magenta sobre preto
+  { name: "ácido", ramp: [0xfaff00, 0xfeffb0, 0xfaff00, 0x6b6e00, 0x1a1a05, 0x5a0030, 0xff007a, 0xff7ab8, 0xff007a, 0x3a2a00], psy: [0xfaff00, 0xff007a, 0xfeffb0, 0x5a0030] },
+  // pôster dos anos 60: laranja e rosa vibrando contra azul-cobalto
+  { name: "fillmore", ramp: [0xff7a1a, 0xff3f8e, 0xff7a1a, 0xffd0a0, 0xff3f8e, 0x1f3fd6, 0x0d1557, 0x1f3fd6], psy: [0xff7a1a, 0xff3f8e, 0xffd0a0, 0x1f3fd6] },
+  // ouro e lápis-lazúli, um toque de turquesa
+  { name: "egito", ramp: [0xe8b23a, 0xf6dc8a, 0xe8b23a, 0x8a5a12, 0x14227a, 0x2440c8, 0x2fb8a6, 0x2440c8, 0x14227a, 0x8a5a12], psy: [0xe8b23a, 0x2440c8, 0xf6dc8a, 0x14227a] },
+  // luz negra: violeta fundo → magenta → lilás
+  { name: "uv", ramp: [0x2a0a6b, 0x6a2bff, 0xe01cff, 0xf0a8ff, 0xd9c8ff, 0xe01cff, 0x6a2bff, 0x14043a], psy: [0x6a2bff, 0xe01cff, 0xd9c8ff, 0x2a0a6b] },
+  // Y2K: prata e aço com azul elétrico
+  { name: "cromo", ramp: [0xc0c0c0, 0xffffff, 0x8f9bab, 0x3d4a5c, 0x7df9ff, 0xe9feff, 0x7df9ff, 0x3d4a5c, 0xbc13fe, 0x5c6b80], psy: [0x7df9ff, 0xbc13fe, 0xe8eef5, 0x3d4a5c] },
+  // floresta: esmeralda e lima, acento âmbar
+  { name: "selva", ramp: [0x0c3b2a, 0x1fa56b, 0xc6e04a, 0xf0f7a8, 0xc6e04a, 0x1fa56b, 0x0c3b2a, 0xe89b3c, 0x7a4a10], psy: [0x1fa56b, 0xc6e04a, 0xf0f7a8, 0x0c3b2a] },
+  // vermelho, brasa e creme
+  { name: "sangue", ramp: [0x2a0008, 0x9a0a1e, 0xe0102a, 0xff6a00, 0xffe9c9, 0xff6a00, 0xe0102a, 0x9a0a1e], psy: [0xe0102a, 0xff6a00, 0xffe9c9, 0x4a000f] },
+  // azul-marinho → ciano → branco
+  { name: "gelo", ramp: [0x0a1b4d, 0x2f6bff, 0x6fe3ff, 0xffffff, 0x6fe3ff, 0x2f6bff, 0x0a1b4d, 0x050d26], psy: [0x2f6bff, 0x6fe3ff, 0xffffff, 0x0a1b4d] },
+  // petróleo e laranja queimado, tons de barro
+  { name: "terra", ramp: [0x2f6259, 0x58a8a4, 0x9bc6af, 0x58a8a4, 0x2f6259, 0xae6c12, 0xdb8715, 0xe26c58, 0xdb8715, 0x5a3a0c], psy: [0xdb8715, 0x58a8a4, 0x9bc6af, 0x2f6259] },
+  // índigo e açafrão, cinza de templo
+  { name: "shiva", ramp: [0x1c1470, 0x3a2fb0, 0x6a5ff0, 0x3a2fb0, 0x1c1470, 0xa3520f, 0xf28c28, 0xdcd3c0, 0xf28c28, 0xa3520f], psy: [0x3a2fb0, 0xf28c28, 0xdcd3c0, 0x1c1470] },
+  // duotom: rosa-choque sobre preto, estourando em branco
+  { name: "neon", ramp: [0x14000c, 0x7a0a45, 0xff1493, 0xff9ad1, 0xffffff, 0xff9ad1, 0xff1493, 0x7a0a45], psy: [0xff1493, 0xff9ad1, 0xffffff, 0x5a0030] },
+  // verde fósforo
+  { name: "matrix", ramp: [0x001a08, 0x00a83a, 0x39ff14, 0xd8ffe6, 0x39ff14, 0x00a83a, 0x001a08, 0x000a03], psy: [0x39ff14, 0x00a83a, 0xd8ffe6, 0x003a14] },
+  // pastel: rosa, creme, lavanda, céu
+  { name: "sakura", ramp: [0xff8fc7, 0xfff0c2, 0xff8fc7, 0xb99cff, 0x8fd3ff, 0xe8f6ff, 0x8fd3ff, 0xb99cff], psy: [0xff8fc7, 0x8fd3ff, 0xfff0c2, 0xb99cff] },
 ];
 const PAL = [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color()];
+// a rampa vira uma textura 256×1 que os shaders consultam (uv3)
+const palData = new Uint8Array(256 * 4);
+const palTex = new THREE.DataTexture(palData, 256, 1, THREE.RGBAFormat);
+palTex.colorSpace = THREE.SRGBColorSpace;
+palTex.wrapS = THREE.RepeatWrapping;
+palTex.minFilter = THREE.LinearFilter;
+palTex.magFilter = THREE.LinearFilter;
 let palIdx = 0;
 function setPalette(i) {
   palIdx = ((i % PALETTES.length) + PALETTES.length) % PALETTES.length;
   const p = PALETTES[palIdx];
-  CHROME.set(p.chrome);
-  GREEN.set(p.green);
-  PURPLE.set(p.purple);
+  CHROME.set(p.psy[2]);
+  GREEN.set(p.psy[0]);
+  PURPLE.set(p.psy[1]);
   p.psy.forEach((c, k) => PAL[k].set(c));
+  const n = p.ramp.length;
+  for (let i = 0; i < 256; i++) {
+    const f = (i / 256) * n;
+    const a = p.ramp[Math.floor(f) % n];
+    const b = p.ramp[(Math.floor(f) + 1) % n];
+    let k = f - Math.floor(f);
+    k = k * k * (3 - 2 * k);
+    for (let ch = 0; ch < 3; ch++) {
+      const sh = 16 - ch * 8;
+      palData[i * 4 + ch] = Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k);
+    }
+    palData[i * 4 + 3] = 255;
+  }
+  palTex.needsUpdate = true;
 }
 setPalette(0);
 window.cyclePalette = () => setPalette(palIdx + 1);
@@ -968,16 +988,10 @@ const PSY_HEAD = `
   mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
   uniform vec3 uPal0; uniform vec3 uPal1; uniform vec3 uPal2; uniform vec3 uPal3;
   uniform float uSeed;
+  uniform sampler2D uPalTex;
   vec3 uv3(float t){
-    // ciclo pelas 4 cores da paleta atual (C troca)
-    t = fract(t + uHue);
-    vec3 a = uPal0, b = uPal1, c = uPal2, d = uPal3;
-    float k = t * 4.0;
-    vec3 col = mix(a, b, smoothstep(0.0, 1.0, k));
-    col = mix(col, c, smoothstep(1.0, 2.0, k));
-    col = mix(col, d, smoothstep(2.0, 3.0, k));
-    col = mix(col, a, smoothstep(3.0, 4.0, k));
-    return col;
+    // lê a rampa da paleta atual (C troca)
+    return texture2D(uPalTex, vec2(fract(t + uHue), 0.5)).rgb;
   }
   float fft(float x){ return texture2D(uFFT, vec2(clamp(x, 0.0, 1.0), 0.5)).r; }
 `;
@@ -997,6 +1011,7 @@ function makePsy(fragBody) {
     uPal1: { value: PAL[1] },
     uPal2: { value: PAL[2] },
     uPal3: { value: PAL[3] },
+    uPalTex: { value: palTex },
     uSym: { value: 8 },
     uSpin: { value: 0 },
     uRipple: { value: 0 },
