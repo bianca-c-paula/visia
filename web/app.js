@@ -2126,8 +2126,35 @@ function addImage(url) {
         (tarotPools.kalifull ||= []).push(tx);
         return;
       }
+      if (name.startsWith("buda-")) {
+        tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
+        try {
+          tx.userData.piv = goldPivot(tx.image, tx.userData.aspect);
+        } catch {
+          tx.userData.piv = [0, 0];
+        }
+        (tarotPools.buda ||= []).push(tx);
+        return;
+      }
       if (name.startsWith("mata-")) {
         tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
+        // quão colorida a foto já é: natural (pouco) ganha o banho neon inteiro
+        tx.userData.grade = 1;
+        try {
+          const cv = document.createElement("canvas");
+          cv.width = cv.height = 32;
+          const g = cv.getContext("2d", { willReadFrequently: true });
+          g.drawImage(tx.image, 0, 0, 32, 32);
+          const d = g.getImageData(0, 0, 32, 32).data;
+          let sat = 0;
+          for (let i = 0; i < d.length; i += 4) {
+            const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]);
+            sat += mx > 20 ? (mx - mn) / mx : 0;
+          }
+          sat /= d.length / 4;
+          tx.userData.grade = Math.min(1, Math.max(0, (0.6 - sat) / 0.2));
+          nlog(`mata: ${name.slice(0, 30)} cor=${sat.toFixed(2)} banho=${tx.userData.grade.toFixed(2)}`);
+        } catch {}
         (tarotPools.mata ||= []).push(tx);
         return;
       }
@@ -3687,7 +3714,7 @@ const micMode = makePsy(`
 // (arquivos "mata-*"); o app não traz nenhuma. A imagem respira, fios de cor
 // escorrem de cima pra baixo com o som e uma mancha furta-cor passa a cada kick.
 const mtaMode = makePsy(`
-  uniform sampler2D uA; uniform sampler2D uB; uniform float uAspA; uniform float uAspB; uniform float uMix; uniform float uHas;
+  uniform sampler2D uA; uniform sampler2D uB; uniform float uAspA; uniform float uAspB; uniform float uMix; uniform float uHas; uniform float uGrA; uniform float uGrB;
   float fh(float x){ return fract(sin(x * 127.1) * 43758.5453); }
   float fh2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float fn(vec2 p){
@@ -3718,13 +3745,22 @@ const mtaMode = makePsy(`
     if (k < 0.0 || k > 1.0) return vec2(t.y, 0.0);
     return vec2(head, (1.0 - k) * (1.0 - k));
   }
-  vec3 look(sampler2D img, float asp, vec2 p){
+  vec3 look(sampler2D img, float asp, vec2 p, float grade){
     vec2 t = cover(p, asp);
     vec3 c = texture2D(img, clamp(t, 0.0, 1.0)).rgb;
     vec2 d1 = drip(t, 110.0, 1.0);
     vec2 d2 = drip(t, 420.0, 7.0);
     c = mix(c, texture2D(img, clamp(vec2(t.x, d1.x), 0.0, 1.0)).rgb, d1.y * 0.7);
     c = mix(c, texture2D(img, clamp(vec2(t.x, d2.x), 0.0, 1.0)).rgb * 1.1, d2.y * 0.6);
+    if (grade > 0.01) {
+      // floresta de verdade: levanta a sombra e banha em verde neon, com a paleta nas luzes
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      float ll = pow(l, 0.55);
+      // o desenho da foto fica: o verde entra pela sombra e meio-tom, a luz vira névoa azulada
+      vec3 neon = vec3(0.08, 0.95, 0.3) * ll * (1.0 - 0.45 * ll) * 1.6 + vec3(0.55, 0.85, 1.0) * pow(ll, 3.0) * 0.7;
+      neon += uv3(ll * 0.5 + 0.2) * pow(ll, 2.0) * (1.0 - ll) * 0.9;
+      c = mix(c * 1.3, neon, grade * 0.7);
+    }
     return c;
   }
   void main(){
@@ -3739,11 +3775,11 @@ const mtaMode = makePsy(`
     // a imagem respira com o grave e ondula de leve, como vista através de calor
     vec2 p = uv / (1.04 + 0.03 * sin(uTime * 0.07) + uBass * 0.03);
     p += 0.003 * vec2(fn(uv * 3.0 + uTime * 0.15) - 0.5, fn(uv * 3.0 - uTime * 0.13 + 7.0) - 0.5) * (1.0 + uMid * 3.0);
-    vec3 a = look(uA, uAspA, p);
+    vec3 a = look(uA, uAspA, p, uGrA);
     vec3 col = a;
     if (uMix < 0.999) {
       // troca de foto: a nova escorre por cima da antiga, coluna por coluna
-      vec3 b = look(uB, uAspB, p);
+      vec3 b = look(uB, uAspB, p, uGrB);
       float hc = fh(floor(vUv.x * 160.0) + 5.0);
       col = mix(b, a, smoothstep(0.0, 0.12, vUv.y - (1.25 - uMix * 1.6 + hc * 0.3)));
     }
@@ -3751,20 +3787,20 @@ const mtaMode = makePsy(`
     // mancha furta-cor: vaga devagar pela imagem, e uma onda dela sai do centro no kick
     float n = fn(uv * 2.2 + vec2(uTime * 0.04, -uTime * 0.03)) * 0.6 + fn(uv * 5.5 - uTime * 0.05) * 0.4;
     float wave = exp(-abs(r - uRipple * 0.07) * 6.0) * uRippleA;
-    float m = smoothstep(0.52, 0.8, n + wave * 0.45 + uMid * 0.15);
+    float m = smoothstep(0.5, 0.95, n + wave * 0.45 + uMid * 0.15);
     vec3 irid = uv3(lum * 0.6 + n * 0.7 + uTime * 0.01) * (0.25 + lum * 1.25);
-    col = clamp(mix(col, irid, m * 0.45), 0.0, 1.0);
+    col = clamp(mix(col, irid, m * 0.3), 0.0, 1.0);
     // o musgo acende com os agudos
     float moss = smoothstep(0.05, 0.3, col.g - max(col.r, col.b));
     col += col * moss * uHigh * 0.9;
     // contraste e cor cheia, sem lavar
-    col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.25);
+    col = clamp(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.25), 0.0, 1.0);
     col = col * col * (3.0 - 2.0 * col) * (0.95 + uBeat * 0.1);
     col *= 1.0 - 0.3 * r * r;
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(mtaMode.u, { uA: { value: null }, uB: { value: null }, uAspA: { value: 0.8 }, uAspB: { value: 0.8 }, uMix: { value: 1 }, uHas: { value: 0 } });
+Object.assign(mtaMode.u, { uA: { value: null }, uB: { value: null }, uAspA: { value: 0.8 }, uAspB: { value: 0.8 }, uMix: { value: 1 }, uHas: { value: 0 }, uGrA: { value: 0 }, uGrB: { value: 0 } });
 const mtaSt = { picked: -99, last: null };
 function mtaPick() {
   const all = tarotPools.mata || [];
@@ -3776,12 +3812,92 @@ function mtaPick() {
   // a que estava na tela vira a "antiga" e a nova escorre por cima
   u.uB.value = u.uA.value || tx;
   u.uAspB.value = u.uA.value ? u.uAspA.value : tx.userData.aspect;
+  u.uGrB.value = u.uA.value ? u.uGrA.value : tx.userData.grade;
+  u.uGrA.value = tx.userData.grade;
   u.uA.value = tx;
   u.uAspA.value = tx.userData.aspect;
   u.uMix.value = mtaSt.last ? 0 : 1;
   u.uHas.value = 1;
   mtaSt.last = tx;
   mtaSt.picked = mus.beats;
+}
+
+// buda: estátuas douradas de verdade (fotos em domínio público). A gente mergulha
+// sem parar pra dentro do ouro: no ponto mais dourado da imagem nasce a estátua
+// inteira de novo, e dentro dela outra, em loop.
+const budMode = makePsy(`
+  uniform sampler2D uImg; uniform float uAsp; uniform float uHas; uniform float uZoom; uniform vec2 uPiv; uniform float uIn;
+  float bh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  // a foto, banhada em ouro: o que é claro vira metal polido, o fundo afunda no escuro
+  vec3 pic(vec2 p){
+    vec2 t = p / vec2(uAsp, 1.0) + 0.5;
+    // fora da foto não tem nada: só o escuro
+    vec2 e = smoothstep(vec2(0.0), vec2(0.04), t) * smoothstep(vec2(1.0), vec2(0.96), t);
+    vec3 c = texture2D(uImg, clamp(t, 0.0, 1.0)).rgb;
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    // só o que é dourado na foto fica; céu, parede e vitrine afundam
+    float warm = smoothstep(0.08, 0.4, c.r - c.b) * smoothstep(0.0, 0.15, c.g - c.b);
+    float lc = l * l * (3.0 - 2.0 * l);
+    vec3 gold = vec3(1.0, 0.62, 0.14) * pow(lc, 1.1) * 1.25 + vec3(1.0, 0.9, 0.6) * pow(lc, 4.0) * 0.6;
+    c = mix(c * vec3(0.22, 0.16, 0.14) * lc, gold, warm) * e.x * e.y;
+    // brilho que corre pelo metal
+    c += vec3(1.0, 0.85, 0.5) * warm * pow(l, 3.0) * pow(max(0.0, sin(p.y * 7.0 - p.x * 3.0 + uTime * 0.9)), 6.0) * 0.5;
+    return c;
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    if (uHas < 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    float r = length(uv);
+    float f = fract(uZoom);
+    vec3 col = vec3(0.0);
+    for (int k = 0; k < 4; k++) {
+      float s = pow(3.0, f - float(k));
+      vec3 c = pic(uv / s + uPiv);
+      // cada estátua nova entra pelo próprio ouro: aparece primeiro onde brilha
+      float al = k == 0 ? 1.0 : smoothstep(2.2 * s, 1.1 * s, r) * smoothstep(0.02, 0.3, max(c.r, c.g) + s - 0.35);
+      // a mais funda nasce do brilho
+      if (k == 3) al *= f;
+      col = mix(col, c, al);
+      // halo de ouro em volta de cada estátua que chega
+      if (k > 0) col += vec3(1.0, 0.62, 0.15) * exp(-abs(r - 1.3 * s) * 9.0 / s) * (0.04 + uBeat * 0.1) * (k == 3 ? f : 1.0);
+    }
+    // o coração do mergulho: luz dourada que pulsa com o grave
+    col += vec3(1.0, 0.7, 0.25) * exp(-r * (16.0 - uBass * 5.0)) * (0.1 + uBass * 0.25);
+    // pó de ouro no ar, com os agudos
+    vec2 g = uv * 60.0 + vec2(0.0, uTime * 0.6);
+    col += vec3(1.0, 0.8, 0.4) * step(0.992, bh(floor(g))) * smoothstep(0.3, 0.0, length(fract(g) - 0.5)) * (0.08 + uHigh * 1.2);
+    col *= (0.85 + uBeat * 0.15) * uIn * (1.0 - 0.3 * r * r);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(budMode.u, { uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.1) }, uIn: { value: 1 } });
+const budSt = { picked: -99, last: null, next: null, fade: 1 };
+function budPick() {
+  const all = tarotPools.buda || [];
+  if (!all.length) return;
+  let tx;
+  do tx = all[(Math.random() * all.length) | 0];
+  while (tx === budSt.last && all.length > 1);
+  budSt.next = tx;
+  budSt.picked = mus.beats;
+}
+// onde mora o ouro da foto: o centro de massa dos pontos mais dourados
+function goldPivot(img, asp) {
+  const n = 48;
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = n;
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, n, n);
+  const d = g.getImageData(0, 0, n, n).data;
+  let sx = 0, sy = 0, sw = 0;
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const i = (y * n + x) * 4;
+      const w = Math.max(0, d[i] - d[i + 2]) * (d[i] + d[i + 1]) ** 2;
+      sx += x * w; sy += y * w; sw += w;
+    }
+  if (!sw) return [0, 0];
+  return [((sx / sw + 0.5) / n - 0.5) * asp, 0.5 - (sy / sw + 0.5) / n];
 }
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
@@ -4057,6 +4173,7 @@ const MODES = [
   { name: "kali", group: kalMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
   { name: "om", group: omMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
   { name: "mata", group: mtaMode.group, after: false, bloomStrength: 0.12, sym: false, calm: true },
+  { name: "buda", group: budMode.group, after: false, bloomStrength: 0.3, sym: false, calm: true },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group]) {
@@ -4113,7 +4230,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y", "u"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -4310,7 +4427,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   mu.uTilePop.value *= 0.9;
   mu.uT.value = t;
   // respiro acompanha os médios; giro de cor oscila devagar e dá a volta inteira depois do drop
-  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || MODES[mode].group === mtaMode.group;
+  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || MODES[mode].group === mtaMode.group || MODES[mode].group === budMode.group;
   const warpT = (figMode ? 0.12 : 0.3 + mid * 0.5) + warpBoost * 0.9;
   mu.uWarp.value += (warpT - mu.uWarp.value) * 0.05;
   const sinceDrop = t - mus.dropT;
@@ -4822,6 +4939,25 @@ function animate() {
         u.uFigIn.value = Math.min(1, u.uFigIn.value + 0.03);
       }
     }
+    if (pm === budMode) {
+      const B = budSt;
+      if (u.uHas.value < 0.5 && !B.next) budPick();
+      // outra estátua a cada 64 batidas: a luz baixa, troca, e volta
+      if (beat && mus.beats - B.picked >= 64) budPick();
+      B.fade += ((B.next ? 0 : 1) - B.fade) * 0.06;
+      if (B.next && (B.fade < 0.04 || u.uHas.value < 0.5)) {
+        u.uImg.value = B.next;
+        u.uAsp.value = B.next.userData.aspect;
+        u.uPiv.value.set(...B.next.userData.piv);
+        u.uHas.value = 1;
+        B.last = B.next;
+        B.next = null;
+      }
+      u.uIn.value = B.fade;
+      // o mergulho nunca para; o grave empurra
+      B.vel = (B.vel ?? 0.1) + (0.08 + bass * 0.3 - (B.vel ?? 0.1)) * 0.04;
+      u.uZoom.value += 0.016 * B.vel;
+    }
     if (pm === mtaMode) {
       if (u.uHas.value < 0.5) mtaPick();
       // outra foto a cada 32 batidas, e no drop
@@ -5057,7 +5193,7 @@ function animate() {
       chip("E", "espelhar telas", tileMirror) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;
