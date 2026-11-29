@@ -74,4 +74,5 @@ Todas as imagens incluídas são de domínio público ou CC0. / All bundled imag
 
 ## Código de terceiros / Third-party code
 
+- "Star Nest" volumetric fractal technique by Pablo Roman Andrioli (Kali), MIT License, adapted for the cosmos visual
 - [three.js](https://threejs.org) — MIT License, Copyright © 2010–2026 three.js authors

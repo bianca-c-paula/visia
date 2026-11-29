@@ -374,11 +374,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
             switch ch {
             case "f": self.window.toggleFullScreen(nil); return nil
             case "q": NSApp.terminate(nil); return nil
-            case "m", "g", "c", "p", "k", "]", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=":
-                // encaminha pro JS e engole o evento — sem beep do sistema
-                self.webView.evaluateJavaScript("window.pressKey && window.pressKey('\(ch)')")
+            default:
+                // qualquer outra tecla simples vai pro JS (e some o beep do sistema);
+                // atalhos com ⌘ seguem pro sistema
+                guard !event.modifierFlags.contains(.command), ch.count == 1,
+                      let u = ch.unicodeScalars.first, u.value > 32, u.value < 127 else { return event }
+                let safe = (ch == "'" || ch == "\\") ? "\\" + ch : ch
+                self.webView.evaluateJavaScript("window.pressKey && window.pressKey('\(safe)')")
                 return nil
-            default: return event
             }
         }
 
@@ -437,7 +440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
 
         let modesItem = NSMenuItem(title: "Visual", action: nil, keyEquivalent: "")
         let modesMenu = NSMenu(title: "Visual")
-        let names = ["orb", "ferrofluido", "ambience", "nebulosa", "portal", "goa", "yantra", "kolam", "tarô", "tecido"]
+        let names = ["nebulosa", "portal", "goa", "yantra", "kolam", "tarô", "tecido", "oráculo", "totem", "lótus", "hórus", "cosmos", "cromo"]
         for (idx, name) in names.enumerated() {
             let item = NSMenuItem(title: name, action: #selector(menuMode(_:)), keyEquivalent: "")
             item.tag = idx

@@ -5,24 +5,35 @@
 <style>
   html, body { margin: 0; height: 100%; background: #04060a; overflow: hidden; }
   canvas { display: block; }
-  /* CRT sutil */
-  #crt {
-    position: fixed; inset: 0; pointer-events: none; z-index: 5;
-    background: repeating-linear-gradient(0deg, rgba(0,0,0,0.14) 0 1px, transparent 1px 3px);
-  }
   #vig {
     position: fixed; inset: 0; pointer-events: none; z-index: 6;
-    background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.7) 100%);
+    background: radial-gradient(ellipse at center, transparent 70%, rgba(0,0,0,0.5) 100%);
   }
+  /* painel de bordo: o que toca, o que está ligado, atalhos */
   #hud {
-    position: fixed; left: 14px; bottom: 10px; z-index: 10;
-    font: 11px "SF Mono", Menlo, monospace; color: rgba(230,240,247,0.4);
-    white-space: pre; user-select: none;
+    position: fixed; left: 14px; bottom: 12px; z-index: 10;
+    font: 11px "SF Mono", Menlo, monospace; color: rgba(230,240,247,0.55);
+    user-select: none; pointer-events: none;
   }
-  #hud.warn { color: #57ff3d; }
-  /* performance mode: saída limpa pro projetor */
-  body.festa #hud, body.festa #crt { display: none; }
-  body.festa #vig { background: radial-gradient(ellipse at center, transparent 70%, rgba(0,0,0,0.5) 100%); }
+  #hud.err { color: #57ff3d; }
+  #hud .row { margin-top: 6px; }
+  #hud .top { font-size: 12px; color: rgba(230,240,247,0.8); }
+  #hud .top b { color: #fff; }
+  #hud .warn { color: #57ff3d; }
+  #hud .dim { opacity: 0.55; }
+  #hud kbd {
+    font: inherit; display: inline-block; padding: 0 4px; margin-right: 4px;
+    border: 1px solid rgba(230,240,247,0.3); border-radius: 3px;
+  }
+  #hud .dim kbd { margin-left: 8px; }
+  #hud .dim kbd:first-child { margin-left: 0; }
+  #hud .chip {
+    display: inline-block; margin-right: 6px; padding: 2px 7px 2px 3px;
+    border-radius: 4px; background: rgba(230,240,247,0.06); opacity: 0.6;
+  }
+  #hud .chip.on { background: #57ff3d; color: #04060a; opacity: 1; font-weight: 600; }
+  #hud .chip.on kbd { border-color: rgba(4,6,10,0.5); }
+  body.festa #hud, body.nohud #hud { display: none; }
   body.festa { cursor: none; }
 </style>
 <script type="importmap">
@@ -35,7 +46,6 @@
 </script>
 </head>
 <body>
-<div id="crt"></div>
 <div id="vig"></div>
 <div id="hud">boot…</div>
 <div id="onboard" style="
@@ -48,7 +58,7 @@
                 text-shadow: 0 0 18px #57ff3d;">VISIA</div>
     <div style="margin-top: 10px; opacity: 0.75;">seu som, em luz</div>
     <div style="margin: 26px auto; line-height: 2.1; text-align: left; display: inline-block;">
-      <b style="color:#57ff3d">1–0</b> &nbsp;escolhe o visual&emsp;
+      <b style="color:#57ff3d">1–9 0 [ ] Z</b> &nbsp;escolhe o visual&emsp;
       <b style="color:#57ff3d">M</b> &nbsp;próximo<br/>
       <b style="color:#b026ff">C</b> &nbsp;&nbsp;troca as cores&emsp;&emsp;
       <b style="color:#b026ff">G</b> &nbsp;glitch<br/>
@@ -56,8 +66,12 @@
       <b style="color:#ff9933">K</b> &nbsp;simetria<br/>
       <b style="color:#00d1c1">=</b> &nbsp;&nbsp;multiplica telas&emsp;
       <b style="color:#00d1c1">-</b> &nbsp;divide<br/>
+      <b style="color:#00d1c1">A</b> &nbsp;&nbsp;multiplicador automático<br/>
+      <b style="color:#e4007c">T</b> &nbsp;&nbsp;rastros&emsp;&emsp;&emsp;&emsp;&emsp;&nbsp;
+      <b style="color:#e4007c">W</b> &nbsp;derrete<br/>
       <b style="opacity:0.85">F</b> &nbsp;&nbsp;tela cheia&emsp;&emsp;&emsp;&nbsp;
-      <b style="opacity:0.85">Q</b> &nbsp;sair
+      <b style="opacity:0.85">H</b> &nbsp;esconde os comandos<br/>
+      <b style="opacity:0.85">Q</b> &nbsp;&nbsp;sair
     </div>
     <div style="opacity: 0.6;">toca uma música e aperta qualquer tecla ✧</div>
   </div>

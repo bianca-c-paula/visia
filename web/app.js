@@ -3,6 +3,7 @@ import { AfterimagePass } from "three/addons/postprocessing/AfterimagePass.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { GlitchPass } from "three/addons/postprocessing/GlitchPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { FullScreenQuad, Pass } from "three/addons/postprocessing/Pass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -14,6 +15,29 @@ const BG = new THREE.Color(0x04_06_0a);
 
 // chrome/green/purple: modos clássicos. psy: 4 cores dos shaders de tela cheia.
 const PALETTES = [
+  // pôr do sol na praia: coral, magenta, âmbar, ameixa
+  { name: "goa", chrome: 0xff_b6_48, green: 0xff_6a_3d, purple: 0xd9_34_7a, psy: [0xff_6a_3d, 0xd9_34_7a, 0xff_b6_48, 0x5b_2a_86] },
+  // ouro, lápis-lazúli, turquesa, areia
+  { name: "egito", chrome: 0x2f_b8_a6, green: 0xe8_b2_3a, purple: 0x1b_2f_9c, psy: [0xe8_b2_3a, 0x1b_2f_9c, 0x2f_b8_a6, 0xf2_df_b3] },
+  // índigo, açafrão, cinza de templo, carmim
+  { name: "shiva", chrome: 0xdc_d3_c0, green: 0x3a_2f_b0, purple: 0xf2_8c_28, psy: [0x3a_2f_b0, 0xf2_8c_28, 0xdc_d3_c0, 0xa3_21_4f] },
+  // luz negra: violeta, magenta, lilás, um toque de lima
+  { name: "uv", chrome: 0xc9_b6_ff, green: 0x5b_2b_ff, purple: 0xd6_1c_ff, psy: [0x5b_2b_ff, 0xd6_1c_ff, 0xc9_b6_ff, 0xc8_ff_3a] },
+  // cidade à noite: verde-água, rosa, roxo fundo, gelo
+  { name: "cyber", chrome: 0x5a_2e_a6, green: 0x16_d9_c9, purple: 0xff_3d_81, psy: [0x16_d9_c9, 0xff_3d_81, 0x5a_2e_a6, 0xd4_f4_ff] },
+  // osso, vermelho sinal, aço, azul grafite
+  { name: "techno", chrome: 0x6f_82_96, green: 0xf2_ef_e6, purple: 0xe5_37_2b, psy: [0xf2_ef_e6, 0xe5_37_2b, 0x6f_82_96, 0x2f_4d_7a] },
+  // musgo, lima, violeta fundo, âmbar
+  { name: "floresta", chrome: 0x5e_3b_9e, green: 0x5f_ae_3c, purple: 0xc6_e0_4a, psy: [0x5f_ae_3c, 0xc6_e0_4a, 0x5e_3b_9e, 0xe8_9b_3c] },
+  // vinho, rosa antigo, ouro velho, creme
+  { name: "vinho", chrome: 0xd9_a4_41, green: 0x8c_1c_3f, purple: 0xe8_6a_92, psy: [0x8c_1c_3f, 0xe8_6a_92, 0xd9_a4_41, 0xf3_e6_d0] },
+  // petróleo, água-marinha, areia, coral
+  { name: "oceano", chrome: 0xf0_d9_a8, green: 0x0f_6e_7a, purple: 0x3f_d0_c9, psy: [0x0f_6e_7a, 0x3f_d0_c9, 0xf0_d9_a8, 0xff_7a_59] },
+  // terracota, ocre, oliva, creme
+  { name: "terra", chrome: 0x7d_8f_3a, green: 0xc6_5a_3a, purple: 0xd9_a0_3f, psy: [0xc6_5a_3a, 0xd9_a0_3f, 0x7d_8f_3a, 0xf0_e2_c4] },
+  // rosa, céu, creme, lavanda
+  { name: "sakura", chrome: 0xff_f0_c2, green: 0xff_8f_c7, purple: 0x8f_d3_ff, psy: [0xff_8f_c7, 0x8f_d3_ff, 0xff_f0_c2, 0xb9_9c_ff] },
+  // neon puro (as originais)
   { name: "ácido", chrome: 0xe6_f0_f7, green: 0x57_ff_3d, purple: 0xb0_26_ff, psy: [0xff_1f_d8, 0x00_f0_ff, 0xb6_ff_00, 0xff_8a_00] },
   { name: "rani", chrome: 0xff_d2_7a, green: 0xff_99_33, purple: 0xe4_00_7c, psy: [0xe4_00_7c, 0xff_99_33, 0xff_c4_00, 0x00_a3_a3] },
   { name: "holi", chrome: 0xff_f3_b0, green: 0x00_e6_76, purple: 0xff_00_a8, psy: [0xff_00_a8, 0xff_e6_00, 0x00_e6_76, 0x29_79_ff] },
@@ -39,6 +63,8 @@ setPalette(0);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z"];
+let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
 const nlog = (m) => {
@@ -80,6 +106,83 @@ const bloom = new UnrealBloomPass(
   0.12
 );
 composer.addPass(bloom);
+// rastros: cada quadro deixa um eco do anterior, que cresce, gira e muda de cor.
+// Vira um túnel infinito de qualquer visual (o "tracer" clássico).
+class TrailPass extends Pass {
+  constructor() {
+    super();
+    this.uniforms = {
+      tNew: { value: null },
+      tOld: { value: null },
+      uAmt: { value: 0 },
+      uZoom: { value: 1.02 },
+      uRot: { value: 0 },
+      uHue: { value: 0.03 },
+      uDecay: { value: 0.93 },
+      uAsp: { value: innerWidth / innerHeight },
+    };
+    const vs = "varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}";
+    this.quad = new FullScreenQuad(
+      new THREE.ShaderMaterial({
+        uniforms: this.uniforms,
+        vertexShader: vs,
+        fragmentShader: `
+          uniform sampler2D tNew; uniform sampler2D tOld;
+          uniform float uAmt; uniform float uZoom; uniform float uRot; uniform float uHue; uniform float uDecay; uniform float uAsp;
+          varying vec2 vUv;
+          vec3 hueRot(vec3 c, float a){
+            const vec3 k = vec3(0.57735);
+            float ca = cos(a), sa = sin(a);
+            return c * ca + cross(k, c) * sa + k * dot(k, c) * (1.0 - ca);
+          }
+          void main(){
+            vec3 n = texture2D(tNew, vUv).rgb;
+            if (uAmt < 0.001) { gl_FragColor = vec4(n, 1.0); return; }
+            vec2 c = (vUv - 0.5) * vec2(uAsp, 1.0);
+            float cr = cos(uRot), sr = sin(uRot);
+            c = mat2(cr, -sr, sr, cr) * c / uZoom;
+            vec3 o = texture2D(tOld, c / vec2(uAsp, 1.0) + 0.5).rgb;
+            o = max(hueRot(o, uHue), 0.0) * uDecay * uAmt;
+            gl_FragColor = vec4(max(n, o), 1.0);
+          }`,
+      })
+    );
+    this.copy = new FullScreenQuad(new THREE.MeshBasicMaterial({ map: null }));
+    const opt = { type: THREE.HalfFloatType };
+    this.rtA = new THREE.WebGLRenderTarget(innerWidth, innerHeight, opt);
+    this.rtB = new THREE.WebGLRenderTarget(innerWidth, innerHeight, opt);
+  }
+  setSize(w, h) {
+    this.rtA.setSize(w, h);
+    this.rtB.setSize(w, h);
+    this.uniforms.uAsp.value = w / h;
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    this.uniforms.tNew.value = readBuffer.texture;
+    this.uniforms.tOld.value = this.rtA.texture;
+    renderer.setRenderTarget(this.rtB);
+    this.quad.render(renderer);
+    this.copy.material.map = this.rtB.texture;
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.copy.render(renderer);
+    [this.rtA, this.rtB] = [this.rtB, this.rtA];
+  }
+}
+const trail = new TrailPass();
+composer.addPass(trail);
+// T: desligado → leve → forte. No performance mode entra sozinho.
+const TRAIL_LEVELS = [0, 0.8, 1];
+const TRAIL_NAMES = ["off", "leve", "forte"];
+let trailIdx = 0;
+let trailDir = 1;
+window.cycleTrail = () => {
+  trailIdx = (trailIdx + 1) % TRAIL_LEVELS.length;
+};
+// W: respiro/derretimento da imagem inteira (sempre tem um pouco; W exagera)
+let warpBoost = 0;
+window.cycleWarp = () => {
+  warpBoost = warpBoost > 1.5 ? 0 : warpBoost + 1;
+};
 // maestro: os princípios de design aplicados em qualquer modo, guiados pela música
 //   simetria  → caleidoscópio (ordem 6 no breakdown, 8 no groove, 12 no drop)
 //   ritmo     → zoom-pulso na batida
@@ -100,6 +203,9 @@ const maestro = new ShaderPass({
     uFlash: { value: 0 },
     uFlashCol: { value: new THREE.Color(1, 1, 1) },
     uChroma: { value: 0 },
+    uWarp: { value: 0.3 },
+    uHueRot: { value: 0 },
+    uT: { value: 0 },
     uTiles: { value: new THREE.Vector2(1, 1) },
     uTilePop: { value: 0 },
   },
@@ -111,7 +217,13 @@ const maestro = new ShaderPass({
     uniform float uExpo; uniform float uSat; uniform float uFade; uniform float uFlash;
     uniform vec3 uFlashCol; uniform float uChroma;
     uniform vec2 uTiles; uniform float uTilePop;
+    uniform float uWarp; uniform float uHueRot; uniform float uT;
     varying vec2 vUv;
+    vec3 hueRot(vec3 c, float a){
+      const vec3 k = vec3(0.57735);
+      float ca = cos(a), sa = sin(a);
+      return c * ca + cross(k, c) * sa + k * dot(k, c) * (1.0 - ca);
+    }
     // multiplicador: divide a tela em telas menores, vizinhas espelhadas (vira simetria)
     vec2 tileUV(vec2 uv){
       if (uTiles.x * uTiles.y < 1.5) return uv;
@@ -127,6 +239,11 @@ const maestro = new ShaderPass({
     void main(){
       vec2 asp = vec2(uRes.x / uRes.y, 1.0);
       vec2 tv = tileUV(vUv);
+      // respiro: a imagem inteira ondula devagar, como parede respirando
+      vec2 wv = tv - 0.5;
+      float wr = length(wv);
+      tv = 0.5 + wv * (1.0 + uWarp * 0.025 * sin(wr * 9.0 - uT * 1.4));
+      tv += uWarp * 0.009 * vec2(sin(wv.y * 9.0 + uT * 0.7) + sin(wv.x * 5.0 - uT * 0.5), cos(wv.x * 8.0 - uT * 0.6) + sin(wv.y * 6.0 + uT * 0.4));
       vec2 c = (tv - 0.5) * asp / uZoom;
       vec2 cuv = c / asp + 0.5;
       vec2 off = (cuv - 0.5) * uChroma;
@@ -142,7 +259,11 @@ const maestro = new ShaderPass({
         col = mix(col, kal, uSymMix);
       }
       float l = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(vec3(l), col, uSat) * uExpo;
+      col = max(mix(vec3(l), col, uSat), 0.0) * uExpo;
+      col = max(hueRot(col, uHueRot), 0.0);
+      // contraste: pretos mais fundos, cores mais cheias
+      vec3 c1 = clamp(col, 0.0, 1.0);
+      col = mix(col, c1 * c1 * (3.0 - 2.0 * c1), 0.4);
       col += uFlashCol * uFlash * (1.0 - smoothstep(0.0, 0.9, length(c)));
       gl_FragColor = vec4(col * uFade, 1.0);
     }`,
@@ -157,6 +278,16 @@ function setTiles(i) {
   maestro.uniforms.uTilePop.value = 1;
 }
 window.setTiles = setTiles;
+// multiplicador automático (tecla A): troca o número de telas a cada 8 batidas,
+// volta pra tela única no drop e no break
+const AUTO_TILES = [0, 1, 2, 1, 0, 2, 4, 2, 0, 1, 2, 4, 6, 4, 2, 1];
+let autoTiles = false;
+let autoTileStep = 0;
+window.toggleAutoTiles = () => {
+  autoTiles = !autoTiles;
+  autoTileStep = 0;
+  if (!autoTiles) setTiles(0);
+};
 const glitch = new GlitchPass();
 glitch.enabled = false;
 composer.addPass(glitch);
@@ -171,7 +302,9 @@ addEventListener("resize", () => {
 });
 
 // ---------- audio ----------
-let analyser, analyserL, analyserR, analyserLow, analyserBand;
+let analyser, analyserL, analyserR, analyserLow, analyserBand, analyserKick;
+const kfreq = new Uint8Array(1024);
+const kprev = new Float32Array(16);
 let freq = new Uint8Array(1024);
 const waveL = new Float32Array(2048);
 const waveR = new Float32Array(2048);
@@ -220,6 +353,11 @@ async function startAnalysers(stream, label) {
   analyser.fftSize = 2048;
   analyser.smoothingTimeConstant = 0.82;
   src.connect(analyser);
+  // analisador só pro kick: quase sem suavização, pra pegar o ataque
+  analyserKick = ac.createAnalyser();
+  analyserKick.fftSize = 2048;
+  analyserKick.smoothingTimeConstant = 0.2;
+  src.connect(analyserKick);
   const split = ac.createChannelSplitter(2);
   src.connect(split);
   analyserL = ac.createAnalyser();
@@ -249,7 +387,7 @@ async function startAnalysers(stream, label) {
 }
 initAudio().catch((e) => {
   nlog(`audio ERRO ${e.name}: ${e.message}`);
-  hud.className = "warn";
+  hud.className = "err";
   hud.textContent = IS_ELECTRON
     ? "sem acesso ao som do sistema — feche e abra o Visia de novo"
     : "sem acesso ao áudio — libera o microfone em Ajustes → Privacidade → Microfone → Visia, e reabre o app";
@@ -508,6 +646,88 @@ ambGroup.add(ambQuad);
 scene.add(ambGroup);
 
 // ---------- detector de batida ----------
+const FLUX_N = 384;
+const beatSt = {
+  lo: 0, hi: 0.3, pb: 0.15, pm: 0.12, ph: 0.1, fAvg: 0, fDev: 0, last: 0,
+  buf: new Float32Array(FLUX_N), n: 0, dt: 1 / 60, prevNow: 0,
+  locked: false, lag: 0, next: 0, lastFire: 0, period: 0, conf: 0, detected: 0,
+};
+// Acha o pulso: o intervalo em que o padrão do kick mais se repete (autocorrelação
+// do fluxo) e a fase em que os kicks caem. Roda ~3x por segundo.
+function beatLock() {
+  const B = beatSt;
+  const N = FLUX_N;
+  const a = new Float32Array(N);
+  let mean = 0;
+  let peak = 0;
+  for (let i = 0; i < N; i++) {
+    a[i] = B.buf[(B.n + i) % N]; // do mais antigo pro mais novo
+    mean += a[i];
+    if (a[i] > peak) peak = a[i];
+  }
+  mean /= N;
+  let e0 = 0;
+  for (let i = 0; i < N; i++) {
+    a[i] -= mean;
+    e0 += a[i] * a[i];
+  }
+  e0 /= N;
+  const lagMin = Math.round(0.3 / B.dt);
+  const lagMax = Math.min(N >> 1, Math.round(0.75 / B.dt));
+  const acf = new Float32Array(lagMax + 2);
+  let best = 0;
+  let bestScore = -1;
+  for (let lag = lagMin; lag <= lagMax + 1; lag++) {
+    let sum = 0;
+    for (let i = lag; i < N; i++) sum += a[i] * a[i - lag];
+    acf[lag] = sum / (N - lag);
+    // leve preferência por 100–170 bpm (centro em 132)
+    const bpm = 60 / (lag * B.dt);
+    const w = Math.exp(-0.5 * (Math.log2(bpm / 132) / 0.5) ** 2);
+    if (lag <= lagMax && acf[lag] * w > bestScore) {
+      bestScore = acf[lag] * w;
+      best = lag;
+    }
+  }
+  const conf = e0 > 0 ? acf[best] / e0 : 0;
+  B.conf = conf;
+  // precisa de kick de verdade (pico de fluxo) e de padrão repetido
+  if (!(conf > 0.22 && peak > 0.045)) {
+    B.locked = false;
+    return;
+  }
+  // intervalo fracionário (parábola nos vizinhos)
+  let lagF = best;
+  if (best > lagMin && best < lagMax) {
+    const y0 = acf[best - 1], y1 = acf[best], y2 = acf[best + 1];
+    const den = y0 - 2 * y1 + y2;
+    if (den < 0) lagF = best + Math.max(-0.5, Math.min(0.5, (0.5 * (y0 - y2)) / den));
+  }
+  // fase: há quantos quadros caiu o último kick
+  let bestPh = 0;
+  let bestSum = -1e9;
+  for (let ph = 0; ph < best; ph++) {
+    let sum = 0;
+    for (let k = 0; ; k++) {
+      const idx = Math.round(N - 1 - ph - k * lagF);
+      if (idx < 0) break;
+      sum += a[idx];
+    }
+    if (sum > bestSum) {
+      bestSum = sum;
+      bestPh = ph;
+    }
+  }
+  let next = B.n + (lagF - bestPh);
+  // não repete nem pula batida ao reajustar a fase
+  while (next - B.lastFire < lagF * 0.6) next += lagF;
+  while (next - B.n > lagF * 1.2) next -= lagF;
+  if (next <= B.n) next += lagF;
+  B.next = next;
+  B.lag = lagF;
+  B.period = lagF * B.dt;
+  B.locked = true;
+}
 let beatCool = 0;
 let prevBassFast = 0;
 let bassAvg = 0;
@@ -1258,6 +1478,227 @@ function tecNext() {
   tecMixT = 1;
 }
 
+
+// olho de Hórus (wedjat) em GLSL, usado no hórus e no totem
+const WEDJAT = `
+  float sdSeg(vec2 p, vec2 a, vec2 b){
+    vec2 pa = p - a, ba = b - a;
+    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+  }
+  // wedjat no desenho clássico: olho amendoado, pupila redonda pendurada na pálpebra
+  // de cima, sobrancelha longa, risco no canto de fora, lágrima em lâmina e cauda
+  // diagonal que termina num caracol enrolando pra cima.
+  // devolve (traço, íris, pupila, dentro do olho)
+  vec4 wedjat(vec2 q, float open, float pr, float w){
+    float x = q.x / 0.36;
+    float k = max(0.0, 1.0 - x * x);
+    float inX = step(abs(x), 1.0);
+    // pálpebra de cima bem arqueada, a de baixo mais rasa; canto de dentro cai um pouco
+    float tiltY = -0.02 * (1.0 - x) * 0.5;
+    float up = 0.02 + tiltY + 0.15 * open * k;
+    float lo = 0.02 + tiltY - 0.075 * open * k;
+    float line = smoothstep(w, w * 0.4, abs(q.y - up)) * inX;
+    line += smoothstep(w, w * 0.4, abs(q.y - lo)) * inX;
+    // risco do canto de fora, engrossando na ponta
+    float cx = clamp((q.x - 0.36) / 0.2, 0.0, 1.0);
+    line += smoothstep(w * (0.9 + cx), w * 0.4, abs(q.y - 0.02)) * step(0.36, q.x) * step(q.x, 0.56);
+    // sobrancelha: longa, grossa no meio, afinando nas pontas, passa do olho no lado de fora
+    float bx = (q.x - 0.04) / 0.5;
+    float bw = w * (2.5 - 1.6 * bx * bx);
+    line += smoothstep(bw, bw * 0.5, abs(q.y - 0.21 - 0.075 * (1.0 - bx * bx))) * step(abs(bx), 1.0);
+    // lágrima: lâmina que desce do olho e alarga embaixo
+    float ty = clamp((lo - q.y) / 0.24, 0.0, 1.0);
+    line += smoothstep(w * (0.7 + 1.5 * ty), w * 0.3, abs(q.x + 0.05 + 0.02 * ty)) * step(lo - 0.24, q.y) * step(q.y, lo);
+    // cauda: desce na diagonal e enrola pra cima num caracol
+    line += smoothstep(w, w * 0.4, sdSeg(q, vec2(0.04, -0.045), vec2(0.36, -0.315)));
+    vec2 sc = q - vec2(0.36, -0.23);
+    float sr = length(sc);
+    float st = fract((atan(sc.y, sc.x) + PI * 0.5) / (2.0 * PI));
+    float sd = min(abs(sr - 0.085 + 0.034 * st), abs(sr - 0.085 + 0.034 * (st + 1.0)));
+    line += smoothstep(w, w * 0.4, sd) * step(sr, 0.1) * step(0.012, sr);
+    // íris redonda pendurada na pálpebra de cima; pupila redonda no meio
+    vec2 ic = vec2(0.0, up - 0.095);
+    float ir = length(q - vec2(ic.x, mix(0.02, ic.y, open)));
+    float inside = step(q.y, up) * step(lo, q.y) * inX;
+    return vec4(min(line, 1.0), step(ir, 0.1) * inside, step(ir, pr) * inside, inside);
+  }
+`;
+// totem: divindade-máquina gerada por código. Figura espelhada feita de peças de
+// circuito em pixel; as peças trocam na batida e o totem inteiro renasce a cada frase/drop.
+const totMode = makePsy(`
+  uniform float uBeatN; uniform float uTotSeed;
+  uniform float uBuild; uniform float uSlide; uniform float uWave; uniform float uExpl;
+  ${WEDJAT}
+  float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float h1f(float x){ return fract(sin(x * 91.345) * 47453.5453); }
+  // meia-largura do corpo por altura (0 = pés, 1 = topo): base, pernas, quadril, tronco, ombros, pescoço, cabeça, coroa
+  float prof(float yn, float sd){
+    float j = (h1f(floor(yn * 16.0) + sd * 7.0) - 0.5) * 0.07;
+    float w;
+    if (yn < 0.07) w = 0.30;
+    else if (yn < 0.34) w = 0.17;
+    else if (yn < 0.42) w = 0.25;
+    else if (yn < 0.67) w = 0.19;
+    else if (yn < 0.76) w = 0.33;
+    else if (yn < 0.80) w = 0.07;
+    else if (yn < 0.94) w = 0.15;
+    else w = 0.07;
+    return w + j;
+  }
+  bool inTotem(vec2 c, float sd){
+    float yn = (c.y + 0.47) / 0.94;
+    if (yn < 0.0 || yn > 1.0) return false;
+    bool on = c.x < prof(yn, sd);
+    if (yn > 0.07 && yn < 0.34 && c.x < 0.045) on = false;
+    // braços: barras saindo do tronco em linhas sorteadas (cada totem tem os seus)
+    if (yn > 0.40 && yn < 0.74) {
+      float row = floor(yn * 16.0);
+      if (h1f(row + sd * 3.1) > 0.45 && c.x < 0.36 + 0.14 * h1f(row + sd)) on = true;
+    }
+    // chifres
+    if (yn > 0.88 && c.x > 0.12 && c.x < 0.20 + 0.06 * h1f(sd)) on = true;
+    return on;
+  }
+  // peça: devolve (linha, preenchimento, branco)
+  vec3 glyph(vec2 q, float t, float hh){
+    float d = max(abs(q.x), abs(q.y));
+    float r = length(q);
+    float line = 0.0, fill = 0.0, white = 0.0;
+    if (t < 1.0) {
+      line = step(0.34, d) * step(d, 0.44) + step(0.15, d) * step(d, 0.24);
+      fill = step(d, 0.09);
+    } else if (t < 2.0) {
+      float b = min(abs(q.x), abs(q.y));
+      line = step(b, 0.09) * step(d, 0.42);
+      fill = step(0.3, d) * step(d, 0.44) * 0.5;
+    } else if (t < 3.0) {
+      line = step(0.28, r) * step(r, 0.4) + step(r, 0.12);
+      fill = step(r, 0.28) * 0.4;
+    } else if (t < 4.0) {
+      float m = abs(q.x) + abs(q.y);
+      line = step(0.34, m) * step(m, 0.47) + step(m, 0.14);
+      fill = step(m, 0.34) * 0.35;
+    } else if (t < 5.0) {
+      float s = step(0.5, fract(q.y * (3.0 + floor(hh * 4.0)) + hh));
+      line = s * step(abs(q.x), 0.42) * step(abs(q.y), 0.42);
+    } else if (t < 6.0) {
+      vec2 g = fract(q * 3.0 + 0.5) - 0.5;
+      line = step(length(g), 0.24) * step(d, 0.48);
+    } else if (t < 7.0) {
+      float lens = abs(q.y) - 0.27 * (1.0 - pow(abs(q.x) / 0.45, 2.0));
+      float inside = step(lens, 0.0) * step(abs(q.x), 0.45);
+      white = inside * step(0.2, r);
+      fill = inside * step(r, 0.2) * step(0.08, r) * 1.6;
+      line = step(abs(lens + 0.03), 0.035) * step(abs(q.x), 0.45);
+    } else {
+      line = step(abs(fract((q.y - abs(q.x)) * 3.0) - 0.5), 0.2) * step(d, 0.44);
+    }
+    return vec3(line, fill, white);
+  }
+  vec3 cellCol(vec2 p, float sd){
+    float S = 0.06;
+    vec2 cid = floor(p / S);
+    vec2 cc = (cid + 0.5) * S;
+    if (!inTotem(cc, sd)) return vec3(-1.0);
+    float ynC = (cc.y + 0.47) / 0.94;
+    // montagem: dos pés à cabeça, cada bloco entra crescendo (com um pulinho)
+    float k = clamp((uBuild * 1.4 - (ynC * 0.75 + h1(cid + sd * 3.3) * 0.25)) / 0.12, 0.0, 1.0);
+    if (k <= 0.0) return vec3(0.0);
+    k = k * k * (3.0 - 2.0 * k);
+    k *= 1.0 + 0.3 * sin(k * PI);
+    // esteiras: algumas fileiras e colunas deslizam um bloco por batida
+    float rowSel = step(0.55, h1(vec2(cid.y, sd)));
+    float colSel = (1.0 - rowSel) * step(0.7, h1(vec2(cid.x + 5.0, sd)));
+    vec2 pc = p;
+    pc.x += rowSel * (h1(vec2(cid.y + 9.0, sd)) > 0.5 ? 1.0 : -1.0) * uSlide * S;
+    pc.y += colSel * (h1(vec2(cid.x, sd + 2.0)) > 0.5 ? 1.0 : -1.0) * uSlide * S;
+    float hs = h1(floor(pc / S) + sd * 13.7);
+    float n = hs < 0.35 ? 1.0 : (hs < 0.8 ? 2.0 : 4.0);
+    vec2 sp = pc / S * n;
+    vec2 sid = floor(sp);
+    vec2 q = fract(sp) - 0.5;
+    // onda que sobe dos pés à cabeça a cada batida, inflando os blocos;
+    // no drop os blocos se afastam
+    float wv = exp(-pow((ynC - uWave) * 7.0, 2.0));
+    q /= k * (1.0 + 0.3 * wv) / (1.0 + uExpl * 1.3);
+    // alguns blocos giram um quarto de volta por batida
+    q = rot(step(0.75, h1(sid + 4.4 + sd)) * 1.5708 * uSlide) * q;
+    float PX = n < 1.5 ? 14.0 : (n < 3.0 ? 8.0 : 5.0);
+    vec2 q0 = q;
+    q = (floor(q * PX) + 0.5) / PX;
+    float hid = h1(sid + n * 31.0 + sd * 5.3);
+    float live = step(h1(sid + 7.7), 0.22);
+    float hh = h1(sid + n * 17.0 + sd * 5.3 + live * uBeatN * 0.37);
+    vec3 g = glyph(q, floor(hh * 8.0), hid);
+    // peças grandes: quase metade vira olho de Hórus (pixel mais fino pra ler o desenho)
+    if (n < 1.5 && h1(sid + 21.7 + sd) < 0.45) {
+      vec2 qw = (floor(q0 * 26.0) + 0.5) / 26.0;
+      vec4 wj = wedjat(qw * 1.12 + vec2(0.0, -0.05), 1.0 - 0.9 * live * uBeat, 0.045, 0.034);
+      g = vec3(wj.x, (wj.y - wj.z) * 1.6, 0.0) * step(max(abs(q0.x), abs(q0.y)), 0.46);
+    }
+    vec3 ca = uv3(hid + sd * 0.13), cb = uv3(hid * 1.7 + 0.4 + sd * 0.13);
+    float d = max(abs(q.x), abs(q.y));
+    vec3 col = ca * 0.045 + cb * g.x * 0.95 + ca * g.y * 0.5 + vec3(0.9) * g.z;
+    col *= 1.0 - step(0.45, d);
+    col *= 1.0 + live * uBeat * 1.6 + wv * 0.7;
+    return col;
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    float sd = uSeed + uTotSeed;
+    vec2 p = uv / (1.0 + uBass * 0.035);
+    p.y += uBeat * 0.006;
+    // tranco: algumas fileiras escorregam de lado na batida
+    float row = floor(p.y / 0.06);
+    p.x += (h1f(row + uBeatN) - 0.5) * 0.06 * uKick * step(0.7, h1f(row * 1.3 + uBeatN));
+    vec2 m = vec2(abs(p.x), p.y);
+    float yn = (p.y + 0.47) / 0.94;
+    vec3 col = cellCol(m, sd);
+    if (col.r < 0.0) {
+      // fora do corpo: peças e olhinhos soltos, piscando
+      col = vec3(0.0);
+      vec2 g = m / 0.03;
+      vec2 id = floor(g);
+      float hh = h1(id + sd);
+      if (hh > 0.94) {
+        vec2 q = fract(g) - 0.5;
+        q = (floor(q * 6.0) + 0.5) / 6.0;
+        vec3 gl = glyph(q, floor(h1(id + 3.3) * 8.0), hh);
+        col = uv3(hh * 5.0) * (gl.x * 0.5 + gl.y * 0.25) + vec3(0.5) * gl.z;
+        col *= 0.5 + 0.5 * sin(uTime * 2.0 + hh * 40.0);
+      }
+    } else {
+      // o corpo acende de baixo (grave) pra cima (agudo)
+      col *= 0.45 + 1.3 * fft(clamp(yn, 0.0, 1.0) * 0.55);
+      // coluna: chakras no eixo
+      float sy = fract(p.y / 0.06) - 0.5;
+      float chak = step(abs(p.x), 0.012) * step(abs(sy), 0.3) * step(0.42, yn) * step(yn, 0.76);
+      col = mix(col, uv3(yn * 2.0) * (0.4 + 2.0 * fft(yn * 0.5)), chak);
+    }
+    // olho de Hórus central na cabeça: pisca, pupila dilata no grave, íris gira
+    vec2 e = p - vec2(0.0, 0.36);
+    e = (floor(e * 260.0) + 0.5) / 260.0;
+    float blink = pow(max(0.0, sin(uTime * 0.9)), 40.0);
+    float shown = step(0.8, uBuild);
+    vec4 wj = wedjat(e / 0.27, 1.0 - 0.95 * blink, 0.035 + uBass * 0.03, 0.024);
+    float plate = step(length(e * vec2(1.0, 1.25)), 0.135) * shown;
+    col = mix(col, vec3(0.0), plate);
+    vec2 ip = e / 0.27 - vec2(0.0, 0.075);
+    vec3 iris = uv3(length(ip) * 9.0 + uTime * 0.1) * (0.7 + 0.5 * step(0.5, fract(atan(ip.y, ip.x) * 2.5 + uSpin)));
+    col += mix(vec3(1.0), uv3(0.1), 0.5) * wj.x * 1.2 * shown;
+    col = mix(col, iris, wj.y * shown);
+    col = mix(col, vec3(0.0), wj.z * shown);
+    float tl = dot(col, vec3(0.299, 0.587, 0.114));
+    col = max(mix(vec3(tl), col, 1.5), 0.0);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.5);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+totMode.u.uBeatN = { value: 0 };
+totMode.u.uTotSeed = { value: 0 };
+Object.assign(totMode.u, { uBuild: { value: 0 }, uSlide: { value: 0 }, uWave: { value: 0 }, uExpl: { value: 0 } });
+const totSt = { build: 0, slide: 0, slideT: 0, wave: 0, sd: -1 };
+
 // ---------- modo: tarô psicodélico ----------
 // Arcanos Maiores como cenas surreais: figura recortada (estátuas/divindades do
 // Cleveland Museum, CC0), céu no arco (sol, lua, estrela, nebulosa/planeta da NASA),
@@ -1293,6 +1734,202 @@ function analyzeBg(img) {
   const v = px.reduce((s, p) => s + (p[0] - m[0]) ** 2 + (p[1] - m[1]) ** 2 + (p[2] - m[2]) ** 2, 0) / px.length;
   return { bg: new THREE.Color(m[0], m[1], m[2]), tol: 0.1 + Math.sqrt(v) * 1.6 };
 }
+// recorte de verdade: parte das bordas da foto e segue o fundo (liso ou em degradê)
+// até bater no contorno da figura. Devolve uma textura RGBA com alfa + faixa de luz da figura.
+function cutout(img) {
+  const sc = Math.min(1, 768 / Math.max(img.width, img.height));
+  const w = Math.max(8, Math.round(img.width * sc));
+  const h = Math.max(8, Math.round(img.height * sc));
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const n = w * h;
+  const bg = new Uint8Array(n);
+  const stack = new Int32Array(n);
+  let sp = 0;
+  const push = (i) => {
+    if (!bg[i]) {
+      bg[i] = 1;
+      stack[sp++] = i;
+    }
+  };
+  for (let x = 0; x < w; x++) {
+    push(x);
+    push((h - 1) * w + x);
+  }
+  for (let y = 0; y < h; y++) {
+    push(y * w);
+    push(y * w + w - 1);
+  }
+  const T = 13;
+  while (sp > 0) {
+    const i = stack[--sp];
+    const k = i * 4;
+    const x = i % w;
+    const tryN = (j) => {
+      if (bg[j]) return;
+      const q = j * 4;
+      if (Math.abs(d[q] - d[k]) + Math.abs(d[q + 1] - d[k + 1]) + Math.abs(d[q + 2] - d[k + 2]) < T) {
+        bg[j] = 1;
+        stack[sp++] = j;
+      }
+    };
+    if (x > 0) tryN(i - 1);
+    if (x < w - 1) tryN(i + 1);
+    if (i >= w) tryN(i - w);
+    if (i < n - w) tryN(i + w);
+  }
+  // alfa suavizado (média 3x3 do fundo, o que também come 1px de halo)
+  const out = new Uint8Array(n * 4);
+  const hist = new Uint32Array(256);
+  let fgCount = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      let b = 0;
+      let cnt = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx;
+          if (xx < 0 || xx >= w) continue;
+          b += bg[yy * w + xx];
+          cnt++;
+        }
+      }
+      const a = Math.max(0, 1 - (b / cnt) * 1.6);
+      const o = ((h - 1 - y) * w + x) * 4; // linhas invertidas (DataTexture não usa flipY)
+      out[o] = d[i * 4];
+      out[o + 1] = d[i * 4 + 1];
+      out[o + 2] = d[i * 4 + 2];
+      out[o + 3] = Math.round(a * 255);
+      if (a > 0.9) {
+        hist[Math.round(d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114)]++;
+        fgCount++;
+      }
+    }
+  }
+  // figura quase inteira virou fundo (ou quase nada): recorte não confiável
+  const frac = fgCount / n;
+  if (frac < 0.06 || frac > 0.93) throw new Error(`recorte ${Math.round(frac * 100)}%`);
+  let acc = 0;
+  let lo = 0;
+  let hi = 255;
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v];
+    if (acc < fgCount * 0.04) lo = v;
+    if (acc < fgCount * 0.96) hi = v;
+  }
+  const lm = landmarks(bg, w, h);
+  const tex = new THREE.DataTexture(out, w, h, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  return { tex, lo: lo / 255, hi: Math.max(lo + 30, hi) / 255, lm };
+}
+// Marcos da figura a partir da silhueta (uv: u da esquerda, v de baixo pra cima):
+// eixo do corpo, 7 chakras na altura certa, cabeça e extremidades (mãos, braços, armas).
+function landmarks(bg, w, h) {
+  const rmin = new Int32Array(h).fill(w);
+  const rmax = new Int32Array(h).fill(-1);
+  const rsum = new Float64Array(h);
+  const rcnt = new Int32Array(h);
+  let x0 = w, x1 = -1, y0 = h, y1 = -1, sx = 0, cnt = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (bg[y * w + x]) continue;
+      if (x < rmin[y]) rmin[y] = x;
+      if (x > rmax[y]) rmax[y] = x;
+      rsum[y] += x;
+      rcnt[y]++;
+      sx += x;
+      cnt++;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+  }
+  const cx = sx / Math.max(1, cnt);
+  const H = Math.max(1, y1 - y0 + 1);
+  const W = Math.max(1, x1 - x0 + 1);
+  const rowCx = (yc) => {
+    let s = 0, c = 0;
+    const r = Math.max(2, Math.round(H * 0.03));
+    for (let y = Math.max(y0, yc - r); y <= Math.min(y1, yc + r); y++) {
+      s += rsum[y];
+      c += rcnt[y];
+    }
+    return c ? s / c : cx;
+  };
+  const uv = (x, y) => [x / w, 1 - y / h];
+  // sentada (larga) ou em pé (alta): muda onde ficam os chakras
+  const standing = Math.min(1, Math.max(0, (H / W - 1.2) / 1.0));
+  const SEAT = [0.1, 0.24, 0.38, 0.52, 0.67, 0.83, 0.97];
+  const STAND = [0.48, 0.54, 0.61, 0.7, 0.8, 0.9, 0.985];
+  const chak = SEAT.map((s, i) => {
+    const f = s + (STAND[i] - s) * standing;
+    const y = Math.round(y1 - f * H);
+    return uv(cx * 0.5 + rowCx(y) * 0.5, y);
+  });
+  // extremidades: ponto mais afastado do eixo em cada faixa de altura, por lado
+  const BANDS = 8;
+  const cand = [];
+  for (let b = 0; b < BANDS; b++) {
+    const ya = Math.round(y1 - (0.2 + ((b + 1) / BANDS) * 0.72) * H);
+    const yb = Math.round(y1 - (0.2 + (b / BANDS) * 0.72) * H);
+    const best = [{ e: 0 }, { e: 0 }];
+    for (let y = Math.max(y0, ya); y <= Math.min(y1, yb); y++) {
+      if (!rcnt[y]) continue;
+      if (cx - rmin[y] > best[0].e) best[0] = { e: cx - rmin[y], x: rmin[y], y };
+      if (rmax[y] - cx > best[1].e) best[1] = { e: rmax[y] - cx, x: rmax[y], y };
+    }
+    best.forEach((p, side) => p.e > W * 0.25 && cand.push({ ...p, side, b }));
+  }
+  const inset = W * 0.05;
+  const pts = [];
+  // cabeça: topo da silhueta
+  let hs = 0, hc = 0;
+  for (let y = y0; y <= Math.min(y1, y0 + Math.round(H * 0.1)); y++) {
+    hs += rsum[y];
+    hc += rcnt[y];
+  }
+  const headX = hc ? hs / hc : cx;
+  pts.push(uv(headX, y0 + H * 0.06));
+  const link = [6];
+  for (const side of [0, 1]) {
+    const cs = cand.filter((c) => c.side === side).sort((a, b) => b.e - a.e);
+    const picked = [];
+    for (const c of cs) {
+      if (picked.length >= 2) break;
+      if (picked.every((p) => Math.abs(p.b - c.b) >= 2)) picked.push(c);
+    }
+    for (const c of picked) {
+      const p = uv(c.x + (side === 0 ? inset : -inset), c.y);
+      pts.push(p);
+      // liga ao chakra de altura mais próxima
+      let bi = 0;
+      chak.forEach((ck, i) => {
+        if (Math.abs(ck[1] - p[1]) < Math.abs(chak[bi][1] - p[1])) bi = i;
+      });
+      link.push(bi);
+    }
+  }
+  return { chak, pts, link, top: uv(headX, y0), base: uv(cx, y1), bx: [x0 / w, x1 / w] };
+}
+const LM_DEFAULT = {
+  chak: [0.1, 0.24, 0.38, 0.52, 0.67, 0.83, 0.97].map((v) => [0.5, v]),
+  pts: [[0.5, 0.9]],
+  link: [6],
+  top: [0.5, 0.97],
+  base: [0.5, 0.03],
+  bx: [0.2, 0.8],
+};
 function addImage(url) {
   const name = decodeURIComponent(url.split("/").pop());
   texLoader.load(
@@ -1301,6 +1938,7 @@ function addImage(url) {
       tx.colorSpace = THREE.SRGBColorSpace;
       tx.minFilter = THREE.LinearFilter;
       tx.userData.aspect = tx.image.width / tx.image.height;
+      tx.userData.name = name;
       try {
         Object.assign(tx.userData, analyzeBg(tx.image));
       } catch {
@@ -1308,6 +1946,19 @@ function addImage(url) {
         tx.userData.tol = 0.2;
       }
       const tag = tagOf(name);
+      tx.userData.cut = 0;
+      tx.userData.lo = 0;
+      tx.userData.hi = 1;
+      if (tag !== "nebula" && tag !== "planet") {
+        try {
+          const co = cutout(tx.image);
+          Object.assign(co.tex.userData, tx.userData, { cut: 1, lo: co.lo, hi: co.hi, lm: co.lm });
+          tx.dispose();
+          tx = co.tex;
+        } catch (e) {
+          nlog(`recorte falhou ${name}: ${e.message}`);
+        }
+      }
       (tarotPools[tag] ||= []).push(tx);
       if (tag !== "nebula" && tag !== "planet") tarotPools.any.push(tx);
     },
@@ -1622,17 +2273,20 @@ card.add(cardFace);
 const FIG_FRAG = `
   uniform sampler2D uTex; uniform vec3 uBg; uniform float uTol; uniform float uKey;
   uniform vec3 uA; uniform vec3 uB; uniform float uTreat; uniform float uAlpha; uniform float uGlow;
+  uniform float uLo; uniform float uHi;
   varying vec2 vUv;
   void main(){
     vec4 tx = texture2D(uTex, vUv);
     float a = 1.0;
-    if (uKey > 0.5) a = smoothstep(uTol, uTol + 0.12, distance(tx.rgb, uBg));
+    if (uKey > 1.5) a = tx.a;
+    else if (uKey > 0.5) a = smoothstep(uTol, uTol + 0.12, distance(tx.rgb, uBg));
     vec2 m = abs(vUv - 0.5);
     a *= smoothstep(0.5, 0.4, m.x) * smoothstep(0.5, 0.4, m.y);
-    float l = dot(tx.rgb, vec3(0.299, 0.587, 0.114));
+    float l0 = dot(tx.rgb, vec3(0.299, 0.587, 0.114));
+    float l = clamp((l0 - uLo) / max(0.05, uHi - uLo), 0.0, 1.0);
     vec3 c = uTreat < 0.5
-      ? mix(uA * 0.05, uB * 0.9, smoothstep(0.08, 0.9, l))
-      : mix(vec3(l), tx.rgb, 1.3) * 0.8;
+      ? mix(uA * 0.06, uB * 0.95, smoothstep(0.05, 0.9, l))
+      : mix(vec3(l0), tx.rgb, 1.3) * (0.55 + 0.6 * l) / max(0.25, l0 + 0.15) * 0.5;
     c *= 1.0 + uGlow * 0.35;
     gl_FragColor = vec4(c, a * uAlpha);
   }`;
@@ -1647,6 +2301,8 @@ function figMesh(order) {
     uTreat: { value: 0 },
     uAlpha: { value: 0 },
     uGlow: { value: 0 },
+    uLo: { value: 0 },
+    uHi: { value: 1 },
   };
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -1717,7 +2373,9 @@ function setFig(F, tx, treat) {
   if (!tx) return;
   F.u.uBg.value.copy(tx.userData.bg);
   F.u.uTol.value = Math.min(tx.userData.tol, 0.32);
-  F.u.uKey.value = 1;
+  F.u.uKey.value = tx.userData.cut ? 2 : 1;
+  F.u.uLo.value = tx.userData.lo;
+  F.u.uHi.value = tx.userData.hi;
   F.u.uTreat.value = treat;
 }
 let tarotIdx = -1;
@@ -1779,11 +2437,468 @@ let tarotStarted = false;
 let tarotPop = 0;
 let tarotBlinkT = 0;
 
+
+
+// lótus: mandala em 3D. Sete anéis de pétalas, cada um no seu plano; os planos
+// inclinam e giram em perspectiva (giroscópio) e de tempos em tempos se alinham
+// numa mandala plana. O grave abre a flor em profundidade.
+const lotMode = makePsy(`
+  uniform float uTilt; uniform float uDepth; uniform float uYaw;
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    vec3 ro = vec3(0.0, 0.0, -2.7);
+    vec3 rd = normalize(vec3(uv, 1.55));
+    // a câmera orbita devagar em volta da flor
+    mat2 ry = rot(uYaw);
+    ro.xz = ry * ro.xz;
+    rd.xz = ry * rd.xz;
+    vec3 col = vec3(0.0);
+    for (int k = 0; k < 7; k++) {
+      float fk = float(k);
+      // inclinação própria de cada anel
+      float ax = sin(uTravel * 0.11 + fk * 0.9) * (0.06 + 1.1 * uTilt);
+      float ay = cos(uTravel * 0.085 + fk * 1.3) * (0.06 + 1.1 * uTilt);
+      vec3 n = normalize(vec3(sin(ay) * cos(ax), -sin(ax), cos(ay) * cos(ax)));
+      vec3 u1 = normalize(cross(vec3(0.0, 1.0, 0.0), n));
+      vec3 v1 = cross(n, u1);
+      vec3 c = vec3(0.0, 0.0, (3.0 - fk) * 0.16 * uDepth);
+      float den = dot(rd, n);
+      float tt = dot(c - ro, n) / den;
+      if (abs(den) > 0.001 && tt > 0.0) {
+        vec3 hp = ro + rd * tt - c;
+        vec2 q = vec2(dot(hp, u1), dot(hp, v1));
+        float r = length(q);
+        float dir = mod(fk, 2.0) * 2.0 - 1.0;
+        float a = atan(q.y, q.x) + uSpin * dir * 0.45 + fk * 0.35;
+        float N = 6.0 + 2.0 * fk;
+        float sg = 2.0 * PI / N;
+        float aa = abs(mod(a, sg) - sg * 0.5) / (sg * 0.5);
+        float r0 = 0.12 + fk * 0.17;
+        float w = 0.15 + 0.05 * uBeat;
+        float amp = fft(0.03 + fk * 0.08);
+        // pétala em arco pontudo: contorno, nervura do meio, base e ponto na ponta
+        float tip = r0 + w * (1.0 - aa * aa) * (0.8 + amp * 0.6);
+        float d = r - tip;
+        float line = exp(-abs(d) * 85.0) + exp(-abs(r - r0) * 130.0) * 0.6;
+        float vein = exp(-aa * 26.0) * step(r0, r) * step(r, tip) * 0.5;
+        float fill = smoothstep(0.0, -0.03, d) * step(r0, r) * 0.1;
+        float dotp = exp(-length(vec2(aa * 0.12, r - (r0 + w * 1.12))) * 70.0);
+        float fade = 1.0 / (1.0 + tt * tt * 0.06);
+        float back = den > 0.0 ? 1.0 : 0.55;
+        col += uv3(fk * 0.14 + uTime * 0.02) * (line + vein + fill + dotp) * (0.45 + amp * 1.7) * fade * back;
+      }
+    }
+    // bindu: o ponto no centro
+    float rc = length(uv);
+    col += uv3(0.5) * (0.05 + uBeat * 0.4) / (0.03 + rc * rc * 60.0) * 0.08;
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.7);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(lotMode.u, { uTilt: { value: 0 }, uDepth: { value: 0.5 }, uYaw: { value: 0 } });
+const lotSt = { tiltT: 1, kick: 0 };
+
+
+// hórus: túnel infinito de olhos de Hórus (wedjat) desenhados por fórmula.
+// Anéis de olhos nascem no centro e voam pra fora em espiral logarítmica, piscando
+// em sequência na batida; no meio, um olho grande cuja pupila dilata no grave.
+const horMode = makePsy(`
+  uniform float uPupil; uniform float uChaseN; uniform float uBlinkC;
+  float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  ${WEDJAT}
+  float hn(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    // tudo treme e ondula com o grave: nada de traço limpinho
+    uv += 0.012 * (0.3 + uBass) * vec2(sin(uv.y * 14.0 + uTime * 2.3), cos(uv.x * 11.0 - uTime * 1.9));
+    float r = length(uv);
+    float a = atan(uv.y, uv.x);
+    vec3 col = vec3(0.0);
+    // túnel: 8 olhos por anel, pintados cheios (não só contorno)
+    float N = 8.0;
+    float lnS = 2.0 * PI / N;
+    float lr = log(max(r, 0.0001)) / lnS - uTravel * 0.11;
+    float ring = floor(lr);
+    float par = mod(ring, 2.0);
+    float ang = a / (2.0 * PI) * N + par * 0.5 + uSpin * 0.12 * (par * 2.0 - 1.0);
+    float ci = floor(ang);
+    vec2 q = vec2(fract(ang) - 0.5, fract(lr) - 0.5);
+    if (par > 0.5) q.x = -q.x;
+    // borda roída, de pedra/tinta
+    q += (vec2(hn(q * 34.0 + ring), hn(q * 34.0 + 7.7 + ci)) - 0.5) * 0.02;
+    float chase = mod(ci - uChaseN - ring * 3.0, N);
+    float blink = uBeat * step(chase, 1.5) + pow(max(0.0, sin(uTime * 0.8 + hh(vec2(ci, ring)) * 40.0)), 40.0);
+    vec4 e = wedjat(q * 1.08, 1.0 - 0.92 * clamp(blink, 0.0, 1.0), 0.04 + 0.02 * uBeat, 0.026);
+    float fade = smoothstep(0.3, 0.42, r) * smoothstep(1.4, 0.85, r);
+    float amp = fft(fract(abs(ring) * 0.137) * 0.5 + 0.02);
+    float lit = step(chase, 0.5) * uBeat;
+    vec3 c1 = uv3(ring * 0.13 + uTime * 0.02), c2 = uv3(ring * 0.13 + 0.45);
+    // branco do olho: cor chapada; íris com fibras; pupila preta
+    vec2 ipq = q * 1.08 - vec2(0.0, 0.04);
+    float fib = 0.6 + 0.4 * sin(atan(ipq.y, ipq.x) * 18.0);
+    vec3 fillc = c2 * 0.22 * e.w;
+    fillc = mix(fillc, c1 * fib * 0.9, e.y);
+    fillc = mix(fillc, vec3(0.0), e.z);
+    col += fillc * (0.6 + amp * 1.2) * fade;
+    col = mix(col, c1 * (0.7 + amp * 0.8 + lit * 1.0), e.x * fade);
+    // olho central: enorme, vivo
+    float sc = 0.74 * (1.0 + uBass * 0.07);
+    vec2 cq = rot(sin(uTime * 0.3) * 0.06) * uv / sc;
+    cq += (vec2(hn(cq * 30.0 + uTime * 0.5), hn(cq * 30.0 + 9.1)) - 0.5) * 0.014;
+    float open = 1.0 - 0.95 * uBlinkC;
+    float pr = 0.03 + 0.035 * uPupil;
+    vec4 ce = wedjat(cq, open, pr, 0.024);
+    // disco preto atrás, pra ele se destacar do túnel
+    col *= smoothstep(0.24, 0.36, r);
+    // ondas de choque: o contorno do olho se expande e some, no pulso
+    for (int k = 0; k < 3; k++) {
+      float ph = fract(uTravel * 0.05 + float(k) / 3.0);
+      vec4 g = wedjat(cq / (1.0 + ph * 0.9), open, pr, 0.016);
+      col += uv3(0.2 + float(k) * 0.2) * g.x * (1.0 - ph) * 0.2;
+    }
+    // branco do olho: padrão psicodélico escorrendo
+    vec2 w2 = cq * 9.0;
+    w2 += 0.6 * vec2(sin(w2.y * 1.3 + uTime), cos(w2.x * 1.1 - uTime * 0.8));
+    vec3 sclera = uv3(sin(w2.x) * 0.25 + sin(w2.y) * 0.25 + uTime * 0.05) * (0.12 + 0.2 * step(0.0, sin((w2.x + w2.y) * 2.0)));
+    // íris: fibras de fogo + anel quente
+    vec2 ip = cq - vec2(0.0, mix(0.02, 0.075, open));
+    float ia = atan(ip.y, ip.x), il = length(ip);
+    float fibers = pow(0.5 + 0.5 * sin(ia * 26.0 + sin(il * 60.0 - uTime * 3.0) * 1.5), 2.0);
+    vec3 iris = mix(uv3(0.05), uv3(0.3), fibers) * (0.35 + 0.6 * smoothstep(0.02, 0.1, il)) + uv3(0.6) * smoothstep(0.085, 0.1, il) * 0.6;
+    col = mix(col, sclera, ce.w);
+    col = mix(col, iris, ce.y);
+    col = mix(col, vec3(0.0), ce.z);
+    // traço grosso, com as cores se separando na batida
+    float off = uBeat * 0.016;
+    float lr2 = wedjat(cq + vec2(off, 0.0), open, pr, 0.024).x;
+    float lb2 = wedjat(cq - vec2(off, 0.0), open, pr, 0.024).x;
+    vec3 ink = mix(vec3(1.0), uv3(0.52), 0.6);
+    col = mix(col, ink * 0.8, ce.x);
+    col += (vec3(1.0, 0.1, 0.3) * lr2 + vec3(0.1, 0.5, 1.0) * lb2) * (1.0 - ce.x) * 0.5 * step(0.001, off);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.45);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(horMode.u, { uPupil: { value: 0 }, uChaseN: { value: 0 }, uBlinkC: { value: 0 } });
+const horSt = { blink: 0 };
+
+
+// cosmos: voo por dentro de um fractal volumétrico infinito (kaliset em 3D).
+// Técnica de volume baseada no "Star Nest" de Pablo Roman Andrioli (Kali), licença MIT.
+const cosMode = makePsy(`
+  uniform float uFold; uniform float uPunch;
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    vec3 dir = normalize(vec3(uv * (1.05 - uPunch * 0.25), 1.0));
+    // o olhar rola e vira devagar
+    dir.xz = rot(sin(uTime * 0.05) * 0.6 + uSpin * 0.03) * dir.xz;
+    dir.xy = rot(uSpin * 0.05) * dir.xy;
+    vec3 from = vec3(1.0, 0.5, 0.5) + vec3(uTravel * 0.011, uTravel * 0.005, uTravel * 0.003 - 2.0);
+    float s = 0.1, fade = 1.0;
+    vec3 v = vec3(0.0);
+    for (int r = 0; r < 15; r++) {
+      vec3 p = from + s * dir * 0.5;
+      p = abs(vec3(0.85) - mod(p, vec3(1.7)));
+      float pa = 0.0, a = 0.0;
+      for (int i = 0; i < 14; i++) {
+        p = abs(p) / dot(p, p) - uFold;
+        float l = length(p);
+        a += abs(l - pa);
+        pa = l;
+      }
+      float dm = max(0.0, 0.3 - a * a * 0.001);
+      a *= a * a;
+      if (r > 6) fade *= 1.0 - dm;
+      v += vec3(fade) * 0.1;
+      // cor pela profundidade, na paleta atual; cada camada responde a uma faixa do som
+      v += uv3(s * 0.85 + uTime * 0.015) * a * 0.0016 * fade * (0.6 + 1.2 * fft(0.03 + s * 0.25));
+      fade *= 0.73;
+      s += 0.1;
+    }
+    v = mix(vec3(length(v)), v, 0.95) * 0.0085 * (0.75 + uBass * 0.6 + uBeat * 0.3);
+    v = v * v * 1.6;
+    v = v / (1.0 + max(max(v.r, v.g), v.b) * 0.7);
+    gl_FragColor = vec4(v, 1.0);
+  }
+`);
+Object.assign(cosMode.u, { uFold: { value: 0.53 }, uPunch: { value: 0 } });
+const cosSt = { foldT: 0.53 };
+
+
+// cromo: metal líquido espelhado (techno). Cinco gotas de cromo se fundem e se
+// separam; o que colore é o reflexo: tubos de neon e um estrobo que bate no kick.
+const croMode = makePsy(`
+  float smin(float a, float b, float k){
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(b, a, h) - k * h * (1.0 - h);
+  }
+  float map(vec3 p){
+    float tt = uTravel * 0.22;
+    float d = 10.0;
+    for (int i = 0; i < 5; i++) {
+      float fi = float(i);
+      vec3 c = vec3(sin(tt * 0.7 + fi * 1.3), cos(tt * 0.9 + fi * 2.1), sin(tt * 0.5 + fi * 0.7)) * (0.55 + uBass * 0.45);
+      d = smin(d, length(p - c) - (0.4 + 0.16 * fft(0.03 + fi * 0.09)), 0.5);
+    }
+    // o kick arrepia a superfície
+    d += 0.035 * uBeat * sin(p.x * 9.0 + uTime * 6.0) * sin(p.y * 8.0) * sin(p.z * 7.0);
+    return d;
+  }
+  // estúdio preto com tubos de neon: é isso que o cromo reflete
+  vec3 env(vec3 r){
+    // céu cinza-escuro em cima, chão preto embaixo: é o que dá cara de metal
+    vec3 c = vec3(0.16) * smoothstep(-0.25, 0.7, r.y);
+    c += uv3(r.y * 0.3 + 0.1) * smoothstep(0.965, 1.0, sin(r.y * 9.0 + uTravel * 0.3)) * 1.5;
+    c += uv3(0.6) * smoothstep(0.975, 1.0, sin(atan(r.z, r.x) * 6.0 + uSpin)) * 1.2;
+    c += vec3(1.0) * pow(max(0.0, r.y), 28.0) * 0.9;
+    c += vec3(1.0) * pow(max(0.0, -r.z), 40.0) * uBeat * 2.0;
+    return c * (0.85 + uBeat * 0.5);
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    vec3 ro = vec3(0.0, 0.0, -3.4 + uBeat * 0.15);
+    vec3 rd = normalize(vec3(uv, 1.5));
+    mat2 ry = rot(uSpin * 0.15);
+    ro.xz = ry * ro.xz;
+    rd.xz = ry * rd.xz;
+    float t = 0.0;
+    float hit = 0.0;
+    for (int i = 0; i < 56; i++) {
+      float d = map(ro + rd * t);
+      if (d < 0.002) { hit = 1.0; break; }
+      t += d * 0.9;
+      if (t > 8.0) break;
+    }
+    // fundo: preto, com linhas de laser varrendo
+    vec3 col = uv3(0.6) * smoothstep(0.496, 0.5, abs(fract(uv.y * 3.0 - uTravel * 0.05) - 0.5)) * 0.25;
+    col += uv3(0.1) * smoothstep(0.003, 0.0, abs(uv.x - sin(uTravel * 0.08) * 0.8)) * 0.2;
+    if (hit > 0.5) {
+      vec3 p = ro + rd * t;
+      vec2 e = vec2(0.003, 0.0);
+      vec3 n = normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
+      vec3 r = reflect(rd, n);
+      float fres = pow(1.0 - max(0.0, dot(-rd, n)), 3.0);
+      col = env(r) * (0.8 + 0.2 * fres) + uv3(0.35) * fres * 0.25;
+    }
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.35);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+
+// ---------- modo: oráculo ----------
+// Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
+// braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
+// desce e faz a imagem escorrer, caixas de rastreamento e linhas de string art.
+const oraMode = makePsy(`
+  uniform sampler2D uFig; uniform vec3 uFigBg; uniform float uFigTol; uniform float uFigAspect; uniform float uHasFig;
+  uniform float uFigCut; uniform float uFigLo; uniform float uFigHi;
+  uniform vec2 uChak[7]; uniform vec2 uPts[5]; uniform float uLink[5]; uniform float uNPts;
+  uniform vec2 uTopP; uniform vec2 uBaseP; uniform vec2 uBoxX;
+  // altura da figura na tela (cabe em pé ou deitada) e conversão foto → tela
+  float figH(){ return min(0.82, 0.8 * (uRes.x / uRes.y) / uFigAspect); }
+  vec2 toScr(vec2 q){ float hg = figH(); return (q - 0.5) * vec2(hg * uFigAspect, hg); }
+  // cores tradicionais: raiz vermelha … coroa violeta
+  vec3 chakCol(int i){
+    if (i == 0) return vec3(1.0, 0.12, 0.15);
+    if (i == 1) return vec3(1.0, 0.5, 0.05);
+    if (i == 2) return vec3(1.0, 0.9, 0.1);
+    if (i == 3) return vec3(0.15, 1.0, 0.35);
+    if (i == 4) return vec3(0.1, 0.75, 1.0);
+    if (i == 5) return vec3(0.35, 0.3, 1.0);
+    return vec3(0.8, 0.3, 1.0);
+  }
+  uniform float uScanY; uniform float uFlip; uniform float uArm; uniform float uBeatN;
+  float oh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float ohf(float x){ return fract(sin(x * 91.345) * 47453.5453); }
+  // figura: (luminância, alfa); ocupa 0.82 da altura
+  vec2 figAt(vec2 p){
+    if (uHasFig < 0.5) return vec2(0.0);
+    float hgt = figH();
+    vec2 t = p / vec2(hgt * uFigAspect, hgt) + 0.5;
+    if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) return vec2(0.0);
+    vec4 tq = texture2D(uFig, t);
+    vec3 tx = tq.rgb;
+    float a = uFigCut > 0.5 ? tq.a : smoothstep(uFigTol, uFigTol + 0.1, distance(tx, uFigBg));
+    vec2 m = abs(t - 0.5);
+    a *= smoothstep(0.5, 0.46, m.x) * smoothstep(0.5, 0.46, m.y);
+    // contraste normalizado pela faixa de luz da própria figura (bronze escuro aparece)
+    float l = (dot(tx, vec3(0.299, 0.587, 0.114)) - uFigLo) / max(0.05, uFigHi - uFigLo);
+    return vec2(clamp(l, 0.0, 1.0), a);
+  }
+  // retícula de impressão: o ponto cresce com a luz
+  float tone(vec2 p, float l){
+    // luz estoura em branco chapado, meio-tom vira ponto, sombra fica preta
+    vec2 g = rot(0.5) * p * 230.0;
+    float dots = step(length(fract(g) - 0.5), sqrt(clamp(l, 0.0, 1.0)) * 0.6);
+    return max(dots * step(0.16, l), step(0.6, l));
+  }
+  float seg(vec2 p, vec2 a, vec2 b){
+    vec2 pa = p - a, ba = b - a;
+    return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    vec2 p = uv / (1.0 + uBass * 0.03);
+    if (uFlip > 0.5) p.y = -p.y;
+    float hg = figH();
+    // ápice acima da coroa, ponto de terra abaixo da base, largura do corpo
+    vec2 A = toScr(uTopP) + vec2(0.0, 0.07);
+    vec2 B = toScr(uBaseP) - vec2(0.0, 0.05);
+    float bxL = toScr(vec2(uBoxX.x, 0.5)).x - 0.03;
+    float bxR = toScr(vec2(uBoxX.y, 0.5)).x + 0.03;
+    vec3 col = vec3(0.7) * step(0.9978, oh(floor(uv * 230.0)));
+    // onde o scanner acabou de passar, a imagem escorre
+    vec2 fp = p;
+    float cx = floor(p.x * 170.0);
+    float len = ohf(cx * 1.7);
+    len = len * len * 0.07 * step(0.6, ohf(cx * 3.1)) * (0.6 + uBass);
+    float below = uScanY - p.y;
+    float drip = step(0.0, below) * step(below, len) * step(bxL, p.x) * step(p.x, bxR);
+    if (drip > 0.5) fp.y = uScanY + 0.003;
+    // braços em eco: metade de fora de cópias giradas em volta dos ombros
+    vec2 piv = toScr(uChak[4]);
+    for (int k = 3; k >= 1; k--) {
+      float fk = float(k);
+      for (int s = 0; s < 2; s++) {
+        float sg = s == 0 ? 1.0 : -1.0;
+        vec2 q = rot(sg * fk * (0.06 + uArm * 0.24)) * (fp - piv) + piv;
+        vec2 f = figAt(q);
+        float mask = f.y * smoothstep(0.02, 0.08, sg * (q.x - piv.x)) * smoothstep(-0.3 * hg, -0.1 * hg, q.y - piv.y);
+        col = mix(col, chakCol(4 - k) * tone(fp, f.x * 0.8) * (0.5 - fk * 0.08), mask);
+      }
+    }
+    // figura principal em P&B
+    vec2 f = figAt(fp);
+    col = mix(col, vec3(0.93, 0.9, 0.82) * (tone(fp, f.x * 1.1) * 0.8 + pow(f.x, 0.8) * 0.5 + 0.05), f.y);
+    col += vec3(0.3, 0.9, 1.0) * drip * f.y * 0.3;
+    // canal central: liga os 7 chakras da raiz à coroa e sobe até o ápice
+    float sp = step(seg(p, toScr(uChak[6]), A), 0.0011);
+    for (int i = 0; i < 6; i++) sp = max(sp, step(seg(p, toScr(uChak[i]), toScr(uChak[i + 1])), 0.0014));
+    col += vec3(0.3, 0.6, 1.0) * sp * 0.7;
+    // 7 chakras no eixo real do corpo; cada um responde a uma faixa do som
+    // (grave na raiz, agudo na coroa) e acende quando o scanner passa por ele
+    for (int i = 0; i < 7; i++) {
+      float fi = float(i);
+      vec2 c = toScr(uChak[i]);
+      vec2 q = (p - c) / (0.045 * hg);
+      q = (floor(q * 7.0) + 0.5) / 7.0;
+      float m = abs(q.x) * 0.6 + abs(q.y);
+      float d = max(abs(q.x), abs(q.y));
+      float g = step(m, 0.5) * clamp(step(0.38, m) + step(d, 0.14) + step(0.2, m) * step(m, 0.28), 0.0, 1.0);
+      float amp = fft(0.02 + fi * 0.07);
+      float read = exp(-abs(uScanY - c.y) * 25.0);
+      col = mix(col, vec3(0.0), step(m, 0.5));
+      col = mix(col, chakCol(i) * (0.4 + amp * 2.0 + read * 1.5), g);
+    }
+    // pontos rastreados: cabeça e extremidades da figura
+    for (int k = 0; k < 5; k++) {
+      float fk = float(k);
+      if (fk < uNPts) {
+        vec2 c = toScr(uPts[k]);
+        float hs = hg * (k == 0 ? 0.075 : 0.055);
+        vec2 dq = abs(p - c);
+        float outside = step(hs, max(dq.x, dq.y));
+        // um ponto ativo por batida, em sequência
+        float act = step(abs(mod(uBeatN, uNPts) - fk), 0.5);
+        float read = exp(-abs(uScanY - c.y) * 25.0);
+        int li = int(uLink[k]);
+        vec3 bc = k == 0 ? vec3(1.0) : chakCol(li);
+        // moldura: só os cantos; inteira + mira quando ativo
+        float edge = step(abs(max(dq.x, dq.y) - hs), 0.0013);
+        float corner = step(hs * 0.55, min(dq.x, dq.y));
+        col += bc * edge * mix(corner, 1.0, act) * (0.6 + act * 0.6 + read);
+        col += bc * act * step(min(dq.x, dq.y), 0.0011) * step(max(dq.x, dq.y), hs * 0.35) * 0.8;
+        // medidor embaixo: nível da faixa de som daquele ponto
+        float amp = fft(0.03 + fk * 0.09);
+        vec2 mq = p - vec2(c.x - hs, c.y - hs - 0.012);
+        col += bc * step(0.0, mq.x) * step(mq.x, 2.0 * hs * clamp(amp * 1.3, 0.05, 1.0)) * step(abs(mq.y), 0.003);
+        // ligações: ápice → ponto → terra
+        float ln = step(seg(p, A, c + vec2(0.0, hs)), 0.001);
+        if (k > 0) {
+          ln += step(seg(p, c - vec2(0.0, hs), B), 0.001);
+          // e do chakra da mesma altura até o ponto, com a energia correndo pra fora
+          vec2 ck = toScr(uChak[li]);
+          float dash = step(0.5, fract(length(p - ck) * 60.0 - uTime * 2.0));
+          col += bc * step(seg(p, c, ck), 0.0013) * dash * outside * 0.8;
+        }
+        col += mix(vec3(0.6, 0.8, 1.0), bc, 0.5) * ln * outside * (0.25 + act * 0.35) * (1.0 - 0.75 * f.y);
+      }
+    }
+    // scanner: barra da largura do corpo + cone de laser saindo do ápice
+    float bar = step(abs(p.y - uScanY), 0.0022) * step(bxL, p.x) * step(p.x, bxR);
+    col = mix(col, vec3(0.45, 1.0, 1.0), bar * 0.9);
+    col += vec3(0.2, 0.9, 1.0) * exp(-abs(p.y - uScanY) * 110.0) * step(bxL - 0.02, p.x) * step(p.x, bxR + 0.02) * 0.12;
+    float tt = clamp((A.y - p.y) / max(0.02, A.y - uScanY), 0.0, 1.0);
+    float xl = mix(A.x, bxL, tt), xr = mix(A.x, bxR, tt);
+    float within = step(p.y, A.y) * step(uScanY, p.y) * step(xl, p.x) * step(p.x, xr);
+    float ray = pow(max(0.0, sin((p.x - xl) / max(0.001, xr - xl) * 110.0 + uTime)), 24.0);
+    // o cone só aparece fora da figura, e bem leve
+    col += vec3(0.2, 0.9, 1.0) * ray * within * 0.1 * (1.0 - f.y);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.4);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(oraMode.u, {
+  uFig: { value: null },
+  uFigBg: { value: new THREE.Color() },
+  uFigTol: { value: 0.2 },
+  uFigAspect: { value: 0.7 },
+  uHasFig: { value: 0 },
+  uFigCut: { value: 0 },
+  uFigLo: { value: 0 },
+  uFigHi: { value: 1 },
+  uChak: { value: Array.from({ length: 7 }, () => new THREE.Vector2(0.5, 0.5)) },
+  uPts: { value: Array.from({ length: 5 }, () => new THREE.Vector2(0.5, 0.5)) },
+  uLink: { value: [6, 3, 3, 3, 3] },
+  uNPts: { value: 1 },
+  uTopP: { value: new THREE.Vector2(0.5, 0.97) },
+  uBaseP: { value: new THREE.Vector2(0.5, 0.03) },
+  uBoxX: { value: new THREE.Vector2(0.2, 0.8) },
+  uScanY: { value: 0.4 },
+  uFlip: { value: 0 },
+  uArm: { value: 0 },
+  uBeatN: { value: 0 },
+});
+const ORA_FIGS = "buddha-seated buddha shiva vishnu tara devi parvati durga kali surya ganesha krishna yakshi ganga".split(" ");
+const oraSt = { scan: 0, armT: 0.3, flipUntil: -1, picked: -99, last: null };
+function oraPick() {
+  const all = ORA_FIGS.flatMap((k) => tarotPools[k] || []);
+  if (!all.length) return false;
+  let tx;
+  do tx = all[(Math.random() * all.length) | 0];
+  while (tx === oraSt.last && all.length > 1);
+  oraSt.last = tx;
+  const u = oraMode.u;
+  u.uFig.value = tx;
+  u.uFigBg.value.copy(tx.userData.bg);
+  u.uFigTol.value = Math.min(tx.userData.tol, 0.32);
+  u.uFigAspect.value = tx.userData.aspect;
+  u.uFigCut.value = tx.userData.cut;
+  u.uFigLo.value = tx.userData.lo;
+  u.uFigHi.value = tx.userData.hi;
+  // marcos da figura: chakras, pontos rastreados, topo, base, largura
+  const lm = tx.userData.lm || LM_DEFAULT;
+  lm.chak.forEach((c, i) => u.uChak.value[i].set(c[0], c[1]));
+  lm.pts.slice(0, 5).forEach((c, i) => {
+    u.uPts.value[i].set(c[0], c[1]);
+    u.uLink.value[i] = lm.link[i];
+  });
+  u.uNPts.value = Math.min(5, lm.pts.length);
+  u.uTopP.value.set(lm.top[0], lm.top[1]);
+  u.uBaseP.value.set(lm.base[0], lm.base[1]);
+  u.uBoxX.value.set(lm.bx[0], lm.bx[1]);
+  oraSt.lm = lm;
+  u.uHasFig.value = 1;
+  oraSt.picked = mus.beats;
+  return true;
+}
+
 // ---------- modos ----------
 const MODES = [
-  { name: "orb", group: orbGroup, after: false, bloomStrength: 0.85, sym: false, calm: false },
-  { name: "ferrofluido", group: ferroGroup, after: false, bloomStrength: 0.35, sym: false, calm: false },
-  { name: "ambience", group: ambGroup, after: false, bloomStrength: 0.4, sym: true, calm: true },
   { name: "nebulosa", group: nebGroup, after: false, bloomStrength: 0.7, sym: true, calm: true },
   { name: "portal", group: portalGroup, after: false, bloomStrength: 0.6, sym: true, calm: false },
   { name: "goa", group: goaMode.group, after: false, bloomStrength: 0.4, sym: true, calm: false },
@@ -1791,9 +2906,15 @@ const MODES = [
   { name: "kolam", group: kolamMode.group, after: false, bloomStrength: 0.5, sym: false, calm: false },
   { name: "tarô", group: tarotGroup, after: false, bloomStrength: 0.3, sym: false, calm: true },
   { name: "tecido", group: tecMode.group, after: false, bloomStrength: 0.45, sym: true, calm: false },
+  { name: "oráculo", group: oraMode.group, after: false, bloomStrength: 0.22, sym: false, calm: true },
+  { name: "totem", group: totMode.group, after: false, bloomStrength: 0.16, sym: false, calm: false },
+  { name: "lótus", group: lotMode.group, after: false, bloomStrength: 0.45, sym: false, calm: true },
+  { name: "hórus", group: horMode.group, after: false, bloomStrength: 0.2, sym: false, calm: false },
+  { name: "cosmos", group: cosMode.group, after: false, bloomStrength: 0.35, sym: true, calm: true },
+  { name: "cromo", group: croMode.group, after: false, bloomStrength: 0.15, sym: false, calm: false },
 ];
-// removidos a pedido: hiperbólico, espiral, lissajous, líquido
-for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup]) {
+// fora da lista: hiperbólico, espiral, lissajous, líquido (a pedido); orb, ferrofluido, ambience (refino)
+for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup]) {
   g.visible = false;
   g.parent?.remove(g);
 }
@@ -1847,10 +2968,14 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z"].slice(0, MODES.length);
+  if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
+  if (e.key === "t" || e.key === "T") window.cycleTrail();
+  if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
+  if (e.key === "w" || e.key === "W") window.cycleWarp();
   if (e.key === "=") setTiles(tileIdx + 1);
   if (e.key === "-") setTiles(tileIdx - 1);
-  const ki = MODE_KEYS.indexOf(e.key);
+  const ki = MODE_KEYS.indexOf(e.key.toLowerCase());
   if (ki >= 0 && ki < MODES.length) {
     if (ki === mode && MODES[mode].group === tarotGroup) tarotFlip();
     else setMode(ki);
@@ -1920,6 +3045,10 @@ function onBreak() {
 function onDrop() {
   // ênfase: flash + modo intenso + paleta nova
   mus.flash = 1;
+  if (autoTiles) {
+    autoTileStep = 0;
+    setTiles(0);
+  }
   maestro.uniforms.uFlashCol.value.copy(PAL[(Math.random() * 4) | 0]);
   if (festa) {
     lastSwitchBeat = mus.beats;
@@ -1927,7 +3056,7 @@ function onDrop() {
     goMode(pickMode((m) => !m.calm));
   }
 }
-function updateMusic(bass, mid, beat) {
+function updateMusic(bass, mid, beat, high = 0) {
   const e = bass * 0.65 + mid * 0.35;
   mus.eS += (e - mus.eS) * 0.15;
   mus.eL += (e - mus.eL) * 0.0025;
@@ -1957,7 +3086,14 @@ function updateMusic(bass, mid, beat) {
       }
     }
     mus.lastBeatT = t;
-    if (mus.beats % 32 === 0) onPhrase();
+    if (autoTiles && mus.beats % 8 === 0) {
+      if (mus.state === "break") setTiles(0);
+      else setTiles(AUTO_TILES[++autoTileStep % AUTO_TILES.length]);
+    }
+    if (mus.beats % 32 === 0) {
+      trailDir = -trailDir;
+      onPhrase();
+    }
   }
   // sem batida por muito tempo (ambient): troca devagar mesmo assim
   if (festa && t - lastSwitchT > 75 && trans.phase === "none") goMode(pickMode(() => true));
@@ -1988,13 +3124,30 @@ function updateMusic(bass, mid, beat) {
   symMix += (wantSym - symMix) * 0.05;
   mu.uSymMix.value = symMix;
   mu.uTilePop.value *= 0.9;
+  mu.uT.value = t;
+  // respiro acompanha os médios; giro de cor oscila devagar e dá a volta inteira depois do drop
+  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group;
+  const warpT = (figMode ? 0.12 : 0.3 + mid * 0.5) + warpBoost * 0.9;
+  mu.uWarp.value += (warpT - mu.uWarp.value) * 0.05;
+  const sinceDrop = t - mus.dropT;
+  mu.uHueRot.value = Math.sin(t * 0.07) * 0.08 + (sinceDrop < 4 ? Math.sin((sinceDrop / 4) * Math.PI) * 0.5 : 0);
+  // rastros: zoom com o grave, giro com os médios (inverte a cada frase), cor com os agudos
+  const tu = trail.uniforms;
+  const noTrail = figMode || MODES[mode].group === totMode.group;
+  const autoTrail = festa && !noTrail ? (mus.state === "drop" ? 1 : mus.state === "break" ? 0.9 : 0.75) : 0;
+  const trailT = Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
+  tu.uAmt.value += (trailT - tu.uAmt.value) * 0.08;
+  tu.uZoom.value = 1.008 + bass * 0.03 + mus.pulse * 0.012;
+  tu.uRot.value = trailDir * (0.002 + mid * 0.012);
+  tu.uHue.value = 0.012 + high * 0.04;
+  tu.uDecay.value = TRAIL_LEVELS[trailIdx] >= 1 || autoTrail >= 1 ? 0.955 : 0.92;
   mu.uAngle.value = t * 0.05 + (mus.bpm ? mus.beats * 0.02 : 0);
   mu.uZoom.value = 1 + mus.pulse * 0.022;
   mu.uChroma.value = mus.pulse * 0.006 + mus.flash * 0.02;
   const dyn = mus.eL > 0.01 ? Math.min(1.6, mus.eS / mus.eL) : 1;
   const tExpo = mus.state === "break" ? 0.72 : 0.9 + dyn * 0.12;
   mu.uExpo.value += (tExpo - mu.uExpo.value) * 0.05;
-  const tSat = mus.state === "break" ? 0.75 : mus.state === "drop" ? 1.15 : 1;
+  const tSat = mus.state === "break" ? 0.9 : mus.state === "drop" ? 1.25 : 1.1;
   mu.uSat.value += (tSat - mu.uSat.value) * 0.05;
   mu.uFlash.value = mus.flash * 0.35;
   mu.uFade.value = trans.k;
@@ -2010,7 +3163,7 @@ window.toggleSym = () => {
   symOn = !symOn;
 };
 // debug/teste: dispara eventos musicais na mão (console)
-window.visiaDebug = { goaSt, goaMode, tecMode, TU, tarotDeal, mus, onDrop, onBreak, onPhrase, goMode, state: () => ({ mode: MODES[mode].name, pal: PALETTES[palIdx].name, festa, symOn, trans: trans.phase }) };
+window.visiaDebug = { totSt, tarotPools, oraMode, oraSt, oraPick, totMode, goaSt, goaMode, tecMode, TU, tarotDeal, mus, onDrop, onBreak, onPhrase, goMode, state: () => ({ mode: MODES[mode].name, pal: PALETTES[palIdx].name, festa, symOn, trans: trans.phase }) };
 
 // ---------- loop ----------
 let t = 0;
@@ -2057,27 +3210,61 @@ function animate() {
     level = Math.sqrt(s / 64);
   }
 
-  glitch.enabled = glitchWanted && bass > 0.8 && Math.random() < 0.35;
-
+  // ---------- batida ----------
+  // Só a faixa do kick (43–150 Hz). O que conta é a SUBIDA de energia entre dois
+  // quadros (fluxo), não o nível: o baixo rolando do psy enche o grave o tempo todo.
+  const ksrc = analyser ? kfreq : freq;
+  if (analyser) analyserKick.getByteFrequencyData(kfreq);
+  let flux = 0;
+  let kb = 0;
+  for (let i = 2; i <= 7; i++) {
+    const d = ksrc[i] - kprev[i];
+    if (d > 0) flux += d;
+    kb += ksrc[i];
+    kprev[i] = ksrc[i];
+  }
+  flux /= 6 * 255;
+  kb /= 6 * 255;
+  // grave normalizado entre o piso e o pico recentes: pulsa igual com som baixo ou alto
+  const B = beatSt;
+  B.lo += (kb - B.lo) * (kb < B.lo ? 0.2 : 0.003);
+  B.hi += (kb - B.hi) * (kb > B.hi ? 0.5 : 0.003);
+  const kickDyn = Math.min(1, Math.max(0, (kb - B.lo) / Math.max(0.08, B.hi - B.lo)));
+  B.pb = Math.max(B.pb * 0.9995, bass, 0.15);
+  B.pm = Math.max(B.pm * 0.9995, mid, 0.12);
+  B.ph = Math.max(B.ph * 0.9995, high, 0.1);
+  if (level > 0.002 || !analyser) {
+    bass = Math.min(1, kickDyn * 0.7 + (bass / B.pb) * 0.3);
+    mid = Math.min(1, (mid / B.pm) * 0.9);
+    high = Math.min(1, (high / B.ph) * 0.9);
+  }
+  B.fAvg += (flux - B.fAvg) * 0.05;
+  B.fDev += (Math.abs(flux - B.fAvg) - B.fDev) * 0.05;
+  const now = performance.now() / 1000;
+  B.dt += (Math.min(0.05, Math.max(0.005, now - B.prevNow)) - B.dt) * 0.05;
+  B.prevNow = now;
+  // histórico do fluxo (~6 s) pra achar o pulso
+  B.buf[B.n % FLUX_N] = flux;
+  B.n++;
+  if (B.n % 20 === 0 && B.n >= FLUX_N) beatLock();
   beat = false;
-  bassAvg += (bass - bassAvg) * 0.02;
-  if (beatCool > 0) {
-    beatCool--;
-  }
-  if (
-    beatCool === 0 &&
-    bass > 0.1 &&
-    bass > bassAvg * 1.3 &&
-    bass - prevBassFast > 0.03
-  ) {
+  if (B.locked) {
+    // travado: a batida sai no pulso medido, firme mesmo se um kick vier fraco
+    if (B.n >= B.next) {
+      beat = true;
+      B.lastFire = B.n;
+      B.next += B.lag;
+    }
+  } else if (now - B.last > 0.23 && kb > 0.1 && flux > B.fAvg + B.fDev * 1.6 + 0.012) {
+    // sem pulso claro (break, ambient, ritmo quebrado): cada ataque forte no grave vale
     beat = true;
-    beatCool = 10;
-    framesSinceBeat = 0;
-  } else {
-    framesSinceBeat++;
+    B.last = now;
   }
-  prevBassFast += (bass - prevBassFast) * 0.4;
-  updateMusic(bass, mid, beat);
+  if (beat) B.detected++;
+  framesSinceBeat = beat ? 0 : framesSinceBeat + 1;
+
+  glitch.enabled = glitchWanted && bass > 0.8 && Math.random() < 0.35;
+  updateMusic(bass, mid, beat, high);
 
   for (let i = 0; i < 512; i++) {
     fftData[i] = freq[i];
@@ -2188,9 +3375,9 @@ function animate() {
     const D = tDance;
     if (beat) {
       D.side = -D.side;
-      D.tx = D.side * (0.18 + bass * 0.25);
-      D.trz = D.side * (0.035 + bass * 0.05);
-      D.vy += 0.09 + bass * 0.14;
+      D.tx = D.side * (0.09 + bass * 0.09);
+      D.trz = D.side * (0.022 + bass * 0.025);
+      D.vy += 0.045 + bass * 0.06;
       if (mus.beats % 4 === 0) D.vrx += (Math.random() < 0.5 ? -1 : 1) * 0.02;
     }
     if (mus.state === "drop" && t - mus.dropT < 0.02) D.spin = 1;
@@ -2214,7 +3401,7 @@ function animate() {
     }
     card.position.set(D.x + Math.sin(t * 0.21) * 0.08, D.y + Math.sin(t * 0.6) * 0.06, 0);
     card.rotation.set(D.rx + Math.sin(t * 0.37) * 0.04, Math.sin(t * 0.29) * 0.1 + flipA + spinA + mid * D.side * 0.08, D.rz);
-    const cs = (Math.min(1, (innerHeight / innerWidth) * 1.6) * 0.98) * (1 + D.s + tarotPop * tarotPop * (0.07 + bass * 0.05) + bass * bass * 0.04);
+    const cs = (Math.min(1, (innerHeight / innerWidth) * 1.6) * 0.98) * (1 + D.s + tarotPop * tarotPop * (0.05 + bass * 0.025) + bass * bass * 0.015);
     card.scale.set(cs, cs, cs);
     fig.u.uGlow.value = tarotPop;
     const breathe = 1 + Math.sin(t * 1.3) * 0.012 + bass * 0.03 + tarotPop * tarotPop * 0.08;
@@ -2299,6 +3486,84 @@ function animate() {
       u.uFold.value += (G.fold - u.uFold.value) * 0.5;
       u.uPan.value.set(Math.sin(t * 0.13) * 0.08, Math.cos(t * 0.1) * 0.08);
     }
+    if (pm === oraMode) {
+      const O = oraSt;
+      if (u.uHasFig.value < 0.5) oraPick();
+      if (beat) {
+        u.uBeatN.value = mus.beats % 4096;
+        O.armT = O.armT > 0.5 ? 0.15 : 0.85 + bass * 0.3;
+        if (mus.beats - O.picked >= 32) oraPick();
+      }
+      if (mus.state === "drop" && t - mus.dropT < 0.02) {
+        oraPick();
+        O.flipUntil = mus.beats + 16;
+      }
+      u.uFlip.value = mus.beats < O.flipUntil ? 1 : 0;
+      u.uArm.value += (O.armT - u.uArm.value) * 0.1;
+      // scanner desce varrendo, mais rápido quando o som pesa
+      O.scan = (O.scan + 0.0014 * (0.5 + bass * 1.5 + mid * 0.5)) % 1;
+      const lm = O.lm || LM_DEFAULT;
+      const hg = Math.min(0.82, (0.8 * (innerWidth / innerHeight)) / u.uFigAspect.value);
+      const yTop = (lm.top[1] - 0.5) * hg + 0.03;
+      const yBase = (lm.base[1] - 0.5) * hg - 0.01;
+      u.uScanY.value = yTop - O.scan * (yTop - yBase);
+    }
+    if (pm === cosMode) {
+      // a forma do fractal muda a cada 16 batidas (de leve: muda tudo com pouco)
+      if (beat && mus.beats % 16 === 0) cosSt.foldT = 0.5 + Math.random() * 0.07;
+      u.uFold.value += (cosSt.foldT + mid * 0.006 - u.uFold.value) * 0.02;
+      u.uPunch.value = psyBeat;
+    }
+    if (pm === horMode) {
+      if (beat) {
+        u.uChaseN.value = (u.uChaseN.value + 1) % 1000;
+        // o olho central pisca a cada 8 batidas
+        if (mus.beats % 8 === 0) horSt.blink = 1;
+      }
+      horSt.blink = Math.max(0, horSt.blink - 0.07);
+      u.uBlinkC.value = Math.sin(horSt.blink * Math.PI);
+      u.uPupil.value += (bass - u.uPupil.value) * 0.25;
+    }
+    if (pm === lotMode) {
+      const L = lotSt;
+      // a cada 16 batidas: 4 alinhada (mandala plana), 12 girando em 3D
+      if (beat) {
+        L.tiltT = mus.beats % 16 < 4 ? 0 : 0.55 + bass * 0.45;
+        L.kick = 0.12 + bass * 0.2;
+      }
+      L.kick *= 0.9;
+      u.uTilt.value += (L.tiltT + L.kick - u.uTilt.value) * 0.07;
+      u.uDepth.value += (0.35 + bass * 1.5 - u.uDepth.value) * 0.12;
+      u.uYaw.value = Math.sin(t * 0.17) * 0.45 * Math.min(1, u.uTilt.value * 2);
+    }
+    if (pm === totMode) {
+      const T = totSt;
+      const per = beatSt.locked ? beatSt.period : 0.47;
+      if (beat) {
+        u.uBeatN.value = mus.beats % 4096;
+        T.slideT += 1;
+        T.wave = -0.1;
+      }
+      // no drop nasce outro totem e os blocos se afastam
+      if (mus.state === "drop" && t - mus.dropT < 0.02) {
+        u.uTotSeed.value = Math.floor(Math.random() * 97);
+        u.uExpl.value = 1;
+      }
+      u.uExpl.value *= 0.95;
+      // totem novo se monta em ~3 batidas; desmonta na última batida antes de trocar
+      const sd = u.uSeed.value + u.uTotSeed.value;
+      if (sd !== T.sd) {
+        T.sd = sd;
+        T.build = 0;
+      }
+      if (mus.beats % 16 === 15 && beatSt.locked) T.build = Math.max(0, T.build - 0.016 / per);
+      else T.build = Math.min(1, T.build + 0.016 / (per * 3));
+      u.uBuild.value = T.build;
+      T.slide += (T.slideT - T.slide) * 0.18;
+      u.uSlide.value = T.slide;
+      T.wave += 0.016 / per;
+      u.uWave.value = T.wave;
+    }
     if (pm === tecMode) {
       // troca de textura a cada 16 batidas (fundido) e na hora do drop
       if (beat && mus.beats % 16 === 0) tecNext();
@@ -2370,18 +3635,36 @@ function animate() {
 
   if (frame % 30 === 0) {
     const silent = level < 0.001;
-    hud.className = silent ? "warn" : "";
-    hud.textContent =
-      `modo: ${m.name} · cor: ${PALETTES[palIdx].name} · 1-9 0 escolhe · = multiplica telas · - divide · M cicla · C cor · K simetria · P performance · G glitch · F fullscreen · Q sai\n` +
-      `seção: ${mus.state} · bpm: ${mus.bpm || "…"} · batida ${mus.beats} · nível: ${level.toFixed(4)}${
-        silent
-          ? hasBlackhole
-            ? "  · silêncio… dá o play em algo ✧"
-            : "  · sem BlackHole instalado — capturando pelo microfone (veja o LEIA-ME)"
-          : ""
-      }`;
+    // painel de bordo: 1) o que está tocando  2) o que está ligado  3) atalhos
+    const key = (k) => `<kbd>${k}</kbd>`;
+    const chip = (k, label, on) => `<span class="chip${on ? " on" : ""}">${key(k)}${label}</span>`;
+    const tiles = TILE_LAYOUTS[tileIdx][0] * TILE_LAYOUTS[tileIdx][1];
+    const status = silent
+      ? `<span class="warn">${hasBlackhole ? "sem som · dá o play em algo" : "sem BlackHole · ouvindo pelo microfone"}</span>`
+      : `${mus.bpm ? `${mus.bpm} bpm` : "… bpm"}${mus.state === "groove" ? "" : ` · ${mus.state}`}`;
+    const html =
+      `<div class="row top"><b>${HUD_KEYS[mode] || ""} ${m.name}</b> · cor ${PALETTES[palIdx].name} · ${status}</div>` +
+      `<div class="row">` +
+      chip("P", "performance", festa) +
+      chip("K", "simetria", symOn) +
+      chip("T", trailIdx ? `rastros ${TRAIL_NAMES[trailIdx]}` : "rastros", trailIdx > 0) +
+      chip("W", warpBoost > 1.5 ? "derrete muito" : "derrete", warpBoost > 0) +
+      chip("= −", tiles > 1 ? `${tiles} telas` : "telas", tiles > 1) +
+      chip("A", "telas auto", autoTiles) +
+      chip("G", "glitch", glitchWanted) +
+      `</div>` +
+      `<div class="row dim">${key("1–9 0 [ ] Z")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("H")}esconde ${key("Q")}sair</div>`;
+    if (html !== hudHtml) {
+      hudHtml = html;
+      hud.innerHTML = html;
+    }
     if (frame % 300 === 0) {
-      nlog(`mode=${m.name} level=${level.toFixed(4)} sec=${mus.state} bpm=${mus.bpm} festa=${festa}`);
+      const bs = beatSt;
+      nlog(
+        `mode=${m.name} level=${level.toFixed(4)} sec=${mus.state} bpm=${mus.bpm} festa=${festa}` +
+          ` | pulso=${bs.locked ? Math.round(60 / bs.period) : 0} conf=${bs.conf.toFixed(2)} batidas=${bs.detected} grave=${bass.toFixed(2)}`
+      );
+      bs.detected = 0;
     }
   }
 }
