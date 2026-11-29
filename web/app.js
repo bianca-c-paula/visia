@@ -2129,7 +2129,7 @@ function addImage(url) {
       if (name.startsWith("buda-")) {
         tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
         try {
-          tx.userData.piv = goldPivot(tx.image, tx.userData.aspect);
+          tx.userData.piv = goldPivot(tx.image, tx.userData.aspect, name);
         } catch {
           tx.userData.piv = [0, 0];
         }
@@ -3297,6 +3297,9 @@ const kalMode = makePsy(`
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(kh2(i).x, kh2(i + vec2(1, 0)).x, f.x), mix(kh2(i + vec2(0, 1)).x, kh2(i + vec2(1, 1)).x, f.x), f.y);
   }
+  float kfbm(vec2 p){ return kn(p) * 0.5 + kn(p * 2.03 + 11.0) * 0.25 + kn(p * 4.1 + 23.0) * 0.125 + kn(p * 8.3 + 37.0) * 0.0625; }
+  // cor de chama: do vermelho escuro ao amarelo quase branco no miolo
+  vec3 flame(float x){ x = clamp(x, 0.0, 1.0); return vec3(min(1.0, x * 1.9), x * x * 0.62, pow(x, 7.0) * 0.12); }
   // a litografia, com as cores acordadas; pros lados ela se repete espelhada
   vec3 pic(vec2 p){
     vec2 t = p / vec2(0.96 * uAsp, 0.96) + 0.5;
@@ -3357,7 +3360,14 @@ const kalMode = makePsy(`
         float dd = length((p - uPiv) * vec2(1.2, 1.0));
         float al = smoothstep(rad, rad * 0.72, dd) * born;
         col = mix(col, pic((p - uPiv) / s1 + uPiv), al);
-        col += mix(vec3(1.0, 0.15, 0.05), uv3(0.1), 0.4) * exp(-abs(dd - rad * 0.9) * 50.0) * (0.4 + uBeat * 0.6) * born * (1.0 - smoothstep(0.9, 1.0, f));
+        // aro de fogo: línguas saindo do arco pra fora, girando em volta dele
+        vec2 dv = (p - uPiv) * vec2(1.2, 1.0);
+        float ang = atan(dv.y, dv.x);
+        float outw = (dd - rad * 0.86) / max(rad, 0.02);
+        float tong = kfbm(vec2(ang * 5.0 + uTime * 0.6, outw * 3.5 - uTime * 2.6)) * 0.65 + kfbm(vec2(ang * 13.0 - uTime * 0.9, outw * 8.0 - uTime * 4.2)) * 0.35;
+        float fr = tong - max(outw, 0.0) * 1.9 - max(-outw, 0.0) * 7.0 - 0.1;
+        float fxr = smoothstep(0.0, 0.3, fr) * born * (1.0 - smoothstep(0.93, 1.0, f));
+        col = col * (1.0 - fxr * 0.9) + flame(fxr * (0.8 + uBeat * 0.2));
       }
     }
     // cores se separam quando o mundo quebra
@@ -3368,7 +3378,9 @@ const kalMode = makePsy(`
     // frestas entre os cacos: pretas, com brasa na borda
     float gap = smoothstep(0.0, 0.02 + amt * 0.16, edge);
     col *= mix(1.0, gap, min(1.0, amt * 3.0));
-    col += vec3(1.0, 0.25, 0.05) * (1.0 - gap) * smoothstep(0.0, 0.01, edge) * min(1.0, amt * 3.0) * 0.8;
+    // as rachaduras pegam fogo: a chama corre por dentro de cada fresta
+    float crackF = (1.0 - gap) * min(1.0, amt * 3.0) * (0.4 + 0.8 * kfbm(uv * 9.0 + vec2(0.0, -uTime * 2.4)));
+    col += flame(crackF);
     col *= 0.82 + uBeat * 0.22;
     gl_FragColor = vec4(col, 1.0);
   }
@@ -3743,9 +3755,9 @@ const mtaMode = makePsy(`
   vec2 drip(vec2 t, float cols, float seed){
     float cx = floor(t.x * cols);
     float h = fh(cx + seed), h2 = fh(cx * 1.7 + seed + 3.0);
-    if (h2 < 0.45) return vec2(t.y, 0.0);
+    if (h2 < 0.68) return vec2(t.y, 0.0);
     float head = 1.15 - fract(h * 9.0 + uTravel * 0.006 * (0.4 + h)) * 1.5;
-    float len = (0.2 + 0.25 * h2) * (0.6 + uEn * 0.9);
+    float len = (0.1 + 0.2 * h) * (0.5 + uEn * 0.6);
     float k = (head - t.y) / len;
     if (k < 0.0 || k > 1.0) return vec2(t.y, 0.0);
     return vec2(head, (1.0 - k) * (1.0 - k));
@@ -3755,16 +3767,16 @@ const mtaMode = makePsy(`
     vec3 c = texture2D(img, clamp(t, 0.0, 1.0)).rgb;
     vec2 d1 = drip(t, 110.0, 1.0);
     vec2 d2 = drip(t, 420.0, 7.0);
-    c = mix(c, texture2D(img, clamp(vec2(t.x, d1.x), 0.0, 1.0)).rgb, d1.y * 0.7);
-    c = mix(c, texture2D(img, clamp(vec2(t.x, d2.x), 0.0, 1.0)).rgb * 1.1, d2.y * 0.6);
+    c = mix(c, texture2D(img, clamp(vec2(t.x, d1.x), 0.0, 1.0)).rgb, d1.y * 0.45);
+    c = mix(c, texture2D(img, clamp(vec2(t.x, d2.x), 0.0, 1.0)).rgb, d2.y * 0.4);
     if (grade > 0.01) {
       // floresta de verdade: levanta a sombra e banha em verde neon, com a paleta nas luzes
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       float ll = pow(l, 0.55);
       // o desenho da foto fica: o verde entra pela sombra e meio-tom, a luz vira névoa azulada
-      vec3 neon = vec3(0.08, 0.95, 0.3) * ll * (1.0 - 0.45 * ll) * 1.6 + vec3(0.55, 0.85, 1.0) * pow(ll, 3.0) * 0.7;
-      neon += uv3(ll * 0.5 + 0.2) * pow(ll, 2.0) * (1.0 - ll) * 0.9;
-      c = mix(c * 1.3, neon, grade * 0.7);
+      vec3 neon = vec3(0.1, 0.8, 0.3) * ll * (1.0 - 0.5 * ll) * 1.25 + vec3(0.5, 0.75, 0.9) * pow(ll, 3.0) * 0.55;
+      neon += uv3(ll * 0.5 + 0.2) * pow(ll, 2.0) * (1.0 - ll) * 0.7;
+      c = mix(c * 1.15, neon, grade * 0.6);
     }
     return c;
   }
@@ -3782,10 +3794,10 @@ const mtaMode = makePsy(`
     vec3 a = look(uA, uAspA, p, uGrA);
     vec3 col = a;
     if (uMix < 0.999) {
-      // troca de foto: a nova escorre por cima da antiga, coluna por coluna
+      // uma foto vira a outra como musgo tomando conta: devagar, em manchas, sem corte
       vec3 b = look(uB, uAspB, p, uGrB);
-      float hc = fh(floor(vUv.x * 160.0) + 5.0);
-      col = mix(b, a, smoothstep(0.0, 0.12, vUv.y - (1.25 - uMix * 1.6 + hc * 0.3)));
+      float gm = fn(uv * 2.5 + 3.0) * 0.55 + fn(uv * 7.0 - 1.0) * 0.3 + fn(uv * 19.0) * 0.15;
+      col = mix(b, a, smoothstep(-0.12, 0.12, uMix * 1.3 - 0.15 - gm));
     }
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
     // mancha furta-cor: vaga devagar pela imagem, e uma onda dela sai do centro no kick
@@ -3798,8 +3810,10 @@ const mtaMode = makePsy(`
     float moss = smoothstep(0.05, 0.3, col.g - max(col.r, col.b));
     col += col * moss * uEn * 0.35;
     // contraste e cor cheia, sem lavar
-    col = clamp(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.25), 0.0, 1.0);
-    col = col * col * (3.0 - 2.0 * col);
+    // o verde nunca estoura: o brilho alto é comprimido antes do contraste
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.5) * 1.3;
+    col = clamp(mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.15), 0.0, 1.0);
+    col = mix(col, col * col * (3.0 - 2.0 * col), 0.6);
     col *= 1.0 - 0.3 * r * r;
     gl_FragColor = vec4(col, 1.0);
   }
@@ -3831,19 +3845,22 @@ function mtaPick() {
 // inteira de novo, e dentro dela outra, em loop.
 const budMode = makePsy(`
   uniform sampler2D uImg; uniform float uAsp; uniform float uHas; uniform float uZoom; uniform vec2 uPiv; uniform float uIn;
+  uniform sampler2D uImgN; uniform float uAspN; uniform vec2 uPivN;
   float bh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   // a foto, banhada em ouro: o que é claro vira metal polido, o fundo afunda no escuro
-  vec3 pic(vec2 p){
-    vec2 t = p / vec2(uAsp, 1.0) + 0.5;
+  vec3 pic(sampler2D img, float asp, vec2 p){
+    vec2 t = p / vec2(asp, 1.0) + 0.5;
     // fora da foto não tem nada: só o escuro
-    vec2 e = smoothstep(vec2(0.0), vec2(0.04), t) * smoothstep(vec2(1.0), vec2(0.96), t);
-    vec3 c = texture2D(uImg, clamp(t, 0.0, 1.0)).rgb;
+    // a foto não tem borda reta: some num oval, como luz de vela em volta da estátua
+    float ov = smoothstep(1.0, 0.5, length((t - 0.5) * vec2(2.0, 1.9)));
+    vec2 e = vec2(ov, step(0.0, t.x) * step(t.x, 1.0) * step(0.0, t.y) * step(t.y, 1.0));
+    vec3 c = texture2D(img, clamp(t, 0.0, 1.0)).rgb;
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     // só o que é dourado na foto fica; céu, parede e vitrine afundam
-    float warm = smoothstep(0.08, 0.4, c.r - c.b) * smoothstep(0.0, 0.15, c.g - c.b);
+    float warm = smoothstep(0.17, 0.46, c.r - c.b) * smoothstep(0.03, 0.18, c.g - c.b);
     float lc = l * l * (3.0 - 2.0 * l);
     vec3 gold = vec3(1.0, 0.6, 0.12) * pow(lc, 1.35) * 1.25 + vec3(1.0, 0.88, 0.55) * pow(lc, 5.0) * 0.55;
-    c = mix(c * vec3(0.22, 0.16, 0.14) * lc, gold, warm) * e.x * e.y;
+    c = mix(c * vec3(0.1, 0.07, 0.06) * lc, gold, warm) * e.x * e.y;
     // brilho que corre pelo metal
     c += vec3(1.0, 0.85, 0.5) * warm * pow(l, 3.0) * pow(max(0.0, sin(p.y * 7.0 - p.x * 3.0 + uTime * 0.9)), 6.0) * 0.5;
     return c;
@@ -3854,19 +3871,32 @@ const budMode = makePsy(`
     float r = length(uv);
     float f = fract(uZoom);
     vec3 col = vec3(0.0);
+    // a foto aparece inteira; a câmera vai dela até a cabeça, onde mora a próxima
+    // foto inteira (3x menor), e assim sem fim. cam = pra onde a câmera olha
+    float z = pow(3.0, f);
+    vec2 cam = 1.5 * uPiv * (1.0 - 1.0 / z);
+    vec2 x0 = uv / z + cam;
+    vec2 glowAt = vec2(0.0);
     for (int k = 0; k < 4; k++) {
-      float s = pow(3.0, f - float(k));
-      vec3 c = pic(uv / (s * 1.25) + uPiv);
-      // cada estátua nova entra pelo próprio ouro: aparece primeiro onde brilha
-      float al = k == 0 ? 1.0 : smoothstep(2.2 * s, 1.1 * s, r) * smoothstep(0.02, 0.3, max(c.r, c.g) + s - 0.35);
-      // a mais funda nasce do brilho
+      float kk = pow(3.0, float(k));
+      float s = z / kk;
+      // a foto de fora é a atual; as de dentro já são a próxima (a troca acontece
+      // no próprio mergulho, sem corte)
+      vec2 off = k == 0 ? vec2(0.0) : uPiv + 0.5 * uPivN * (1.0 - 3.0 / kk);
+      vec3 c = k == 0 ? pic(uImg, uAsp, x0) : pic(uImgN, uAspN, (x0 - off) * kk);
+      float rk = length(uv - (off - cam) * z);
+      // de longe é um disco pequeno na testa; chegando perto, abre até tomar a tela
+      float rad = s * 0.3 * (1.0 + 4.5 * smoothstep(0.45, 1.0, s));
+      // a de dentro só existe onde é ouro: nada de retângulo de foto dentro da foto
+      float al = k == 0 ? 1.0 : smoothstep(rad, rad * 0.72, rk) * mix(smoothstep(0.04, 0.22, max(c.r, c.g)), 1.0, smoothstep(0.75, 1.0, s));
       if (k == 3) al *= f;
       col = mix(col, c, al);
-      // halo de ouro em volta de cada estátua que chega
-      if (k > 0) col += vec3(1.0, 0.62, 0.15) * exp(-abs(r - 1.3 * s) * 9.0 / s) * (0.04 + uBeat * 0.1) * (k == 3 ? f : 1.0);
+      if (k == 1) glowAt = (off - cam) * z;
+      // aro de ouro em volta de cada foto que chega
+      if (k > 0) col += vec3(1.0, 0.62, 0.15) * exp(-abs(rk - rad) * 14.0 / max(s, 0.15)) * (0.1 + uBeat * 0.12) * (k == 3 ? f : 1.0) * (1.0 - smoothstep(0.7, 1.0, s));
     }
-    // o coração do mergulho: luz dourada que pulsa com o grave
-    col += vec3(1.0, 0.7, 0.25) * exp(-r * 18.0) * (0.06 + uBass * 0.12);
+    // a testa acende: de lá vem a próxima
+    col += vec3(1.0, 0.7, 0.25) * exp(-length(uv - glowAt) * 16.0) * (0.08 + uBass * 0.14) * (1.0 - f);
     // pó de ouro no ar, com os agudos
     vec2 g = uv * 60.0 + vec2(0.0, uTime * 0.6);
     col += vec3(1.0, 0.8, 0.4) * step(0.992, bh(floor(g))) * smoothstep(0.3, 0.0, length(fract(g) - 0.5)) * (0.08 + uHigh * 1.2);
@@ -3879,8 +3909,8 @@ const budMode = makePsy(`
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(budMode.u, { uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.1) }, uIn: { value: 1 } });
-const budSt = { picked: -99, last: null, next: null, fade: 1 };
+Object.assign(budMode.u, { uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.1) }, uIn: { value: 1 }, uImgN: { value: null }, uAspN: { value: 0.7 }, uPivN: { value: new THREE.Vector2(0, 0.1) } });
+const budSt = { picked: -99, last: null, next: null, fade: 1, lap: 0 };
 function budPick() {
   const all = tarotPools.buda || [];
   if (!all.length) return;
@@ -3890,9 +3920,25 @@ function budPick() {
   budSt.next = tx;
   budSt.picked = mus.beats;
 }
-// por onde a gente entra: sempre a cabeça. Acha a faixa de cima da massa dourada
-// da foto (o topo da estátua) e pega o centro dela
-function goldPivot(img, asp) {
+// por onde a gente entra: sempre a cabeça. Nas fotos que vêm com o app ela foi
+// marcada à mão (fração da largura, fração da altura a partir do topo)
+const BUDA_HEADS = {
+  "008-main-buddha": [0.47, 0.42],
+  "amida-nyorai-buddha-japan-1700s": [0.5, 0.33],
+  "golden-buddha-at-wat-traimit": [0.38, 0.42],
+  "phra-buddha-maha-suvarna": [0.5, 0.25],
+  "phra-phuttha-chinnarat": [0.5, 0.39],
+  "05-gilt-bronze-buddha-tang": [0.55, 0.22],
+  "12-buddha-byodo-in": [0.47, 0.38],
+  "21-sakyamuni-northern-wei": [0.5, 0.38],
+  "24-standing-buddha-probably": [0.5, 0.13],
+  "29-standing-buddha-korea": [0.47, 0.17],
+  "42-amida-nyorai-japan-18th": [0.5, 0.33],
+  "43-seated-amit-bha": [0.5, 0.4],
+};
+// foto que a pessoa pôs: estima pela faixa de cima da massa dourada
+function goldPivot(img, asp, name = "") {
+  for (const k in BUDA_HEADS) if (name.includes(k)) return [(BUDA_HEADS[k][0] - 0.5) * asp, 0.5 - BUDA_HEADS[k][1]];
   const n = 64;
   const cv = document.createElement("canvas");
   cv.width = cv.height = n;
@@ -3905,7 +3951,6 @@ function goldPivot(img, asp) {
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const i = (y * n + x) * 4;
-      // dourado: vermelho bem acima do azul, e claro
       const v = Math.max(0, d[i] - d[i + 2] - 30) * (d[i] + d[i + 1]) ** 2;
       w[y * n + x] = v;
       row[y] += v;
@@ -4969,29 +5014,49 @@ function animate() {
     }
     if (pm === budMode) {
       const B = budSt;
-      if (u.uHas.value < 0.5 && !B.next) budPick();
-      // outra estátua a cada 64 batidas: a luz baixa, troca, e volta
-      if (beat && mus.beats - B.picked >= 64) budPick();
-      B.fade += ((B.next ? 0 : 1) - B.fade) * 0.06;
-      if (B.next && (B.fade < 0.04 || u.uHas.value < 0.5)) {
-        u.uImg.value = B.next;
-        u.uAsp.value = B.next.userData.aspect;
-        u.uPiv.value.set(...B.next.userData.piv);
-        u.uHas.value = 1;
-        B.last = B.next;
-        B.next = null;
+      const setCur = (tx) => {
+        u.uImg.value = tx;
+        u.uAsp.value = tx.userData.aspect;
+        u.uPiv.value.set(...tx.userData.piv);
+      };
+      const setNext = (tx) => {
+        u.uImgN.value = tx;
+        u.uAspN.value = tx.userData.aspect;
+        u.uPivN.value.set(...tx.userData.piv);
+      };
+      if (u.uHas.value < 0.5) {
+        budPick();
+        if (B.next) {
+          setCur(B.next);
+          B.last = B.next;
+          budPick();
+          setNext(B.next || B.last);
+          B.next = null;
+          u.uHas.value = 1;
+          B.lap = Math.floor(u.uZoom.value);
+        }
       }
-      u.uIn.value = B.fade;
       // o mergulho nunca para; o grave empurra
       B.vel = (B.vel ?? 0.1) + (0.08 + bass * 0.3 - (B.vel ?? 0.1)) * 0.04;
       u.uZoom.value += 0.016 * B.vel;
+      // chegou na cabeça: a estátua de dentro vira a de fora, e uma nova é escolhida
+      // pra nascer lá no fundo. Nenhuma troca aparece como corte
+      if (u.uHas.value > 0.5 && Math.floor(u.uZoom.value) !== B.lap) {
+        B.lap = Math.floor(u.uZoom.value);
+        const cur = u.uImgN.value;
+        setCur(cur);
+        B.last = cur;
+        budPick();
+        setNext(B.next || cur);
+        B.next = null;
+      }
+      u.uIn.value = 1;
     }
     if (pm === mtaMode) {
       if (u.uHas.value < 0.5) mtaPick();
-      // outra foto a cada 32 batidas, e no drop
-      const drop = mus.state === "drop" && t - mus.dropT < 0.02;
-      if (u.uMix.value >= 1 && (drop || (beat && mus.beats - mtaSt.picked >= 32))) mtaPick();
-      u.uMix.value = Math.min(1, u.uMix.value + 0.006);
+      // outra foto a cada 64 batidas, tomando conta devagar (uns 12 segundos)
+      if (u.uMix.value >= 1 && beat && mus.beats - mtaSt.picked >= 64) mtaPick();
+      u.uMix.value = Math.min(1, u.uMix.value + 0.0014);
       // o som entra amortecido: os fios alongam e a cor acende devagar
       u.uEn.value += (bass * 0.7 + mid * 0.3 - u.uEn.value) * 0.03;
     }
