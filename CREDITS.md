@@ -105,6 +105,20 @@ As imagens incluídas são de domínio público ou CC0, exceto as marcadas CC BY
 | `kg-vishnu-2003-122.jpg` | Cleveland Museum of Art, Vishnu in Female Form of Mohini Carrying Amrita for the Gods (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.122/2003.122_web.jpg) |
 | `kg-vishnu-2003-134-a.jpg` | Cleveland Museum of Art, Rama and Sita enthroned (recto), from a Kalighat album (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.134.a/2003.134.a_web.jpg) |
 | `kg-vishnu-2003-152.jpg` | Cleveland Museum of Art, Rama and Sita enthroned with Lakshmana and Hanuman attending, from a Kalighat album (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.152/2003.152_web.jpg) |
+| `kg-devi-2003-157-a.jpg` | Cleveland Museum of Art, Sheetaladevi: The Smallpox Goddess (recto), from a Kalighat album (c. 1890), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.157.a/2003.157.a_web.jpg) |
+| `kg-kali-2003-110-a.jpg` | Cleveland Museum of Art, The Goddess Kali (recto), from a Kalighat album (c. 1890), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.110.a/2003.110.a_web.jpg) |
+| `kg-kali-2003-163.jpg` | Cleveland Museum of Art, Kali (c. 1890), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.163/2003.163_web.jpg) |
+| `kg-kali-1980-216-a.jpg` | Cleveland Museum of Art, Kali Dancing on Shiva (recto), from a Kalighat album (c. 1890), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1980.216.a/1980.216.a_web.jpg) |
+| `kg-kali-1980-216-b.jpg` | Cleveland Museum of Art, Kali Enshrined (verso), from a Kalighat album (c. 1890), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1980.216.b/1980.216.b_web.jpg) |
+| `cma-devi-2018-154.jpg` | Cleveland Museum of Art, Goddess Mangala, from a Devi Series (c. 1660), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2018.154/2018.154_web.jpg) |
+| `cma-devi-2018-200.jpg` | Cleveland Museum of Art, Bagalamukhi, the eighth Mahavidya, from a Dashamahavidya series (c. 1725), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2018.200/2018.200_web.jpg) |
+| `cma-devi-2005-86.jpg` | Cleveland Museum of Art, Four-armed goddess, with hearts in margin (1900s), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2005.86/2005.86_web.jpg) |
+| `kg-devi-2003-127.jpg` | Cleveland Museum of Art, The Goddess Ganga, from a Kalighat album (c. 1890), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.127/2003.127_web.jpg) |
+| `cma-tara-1970-156.jpg` | Cleveland Museum of Art, Green Tara (c. 1260s, mounted 2020), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1970.156/1970.156_web.jpg) |
+| `cma-devi-2018-194.jpg` | Cleveland Museum of Art, Royal Woman Holding a Flower (c. 1670s–80s), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2018.194/2018.194_web.jpg) |
+| `cma-devi-2018-199.jpg` | Cleveland Museum of Art, A Woman Charms Snakes in the Wilderness: Asavari Ragini, from a Ragamala (early 1700s), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2018.199/2018.199_web.jpg) |
+| `cma-devi-2018-167.jpg` | Cleveland Museum of Art, Woman Feeding Deer: Todi Ragini, from a Ragamala (c. 1610), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2018.167/2018.167_web.jpg) |
+| `kg-devi-2003-146.jpg` | Cleveland Museum of Art, The Mutiny of the Heroine Rani Lakshmi Bai of Jhansi (c. 1890), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.146/2003.146_web.jpg) |
 | `kali-dakshina-kali-19th-century-jpg.jpg` | Wikimedia Commons, File:Dakshina Kali - 19th-century.jpg, by Unknown authorUnknown author (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Dakshina_Kali_-_19th-century.jpg) |
 | `kali-kali-by-raja-ravi-varma-jpg.jpg` | Wikimedia Commons, File:Kali by Raja Ravi Varma.jpg, by Raja Ravi Varma (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Kali_by_Raja_Ravi_Varma.jpg) |
 | `kali-kali-lithograph-jpg.jpg` | Wikimedia Commons, File:Kali lithograph.jpg, by unknown company in calcutta (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Kali_lithograph.jpg) |

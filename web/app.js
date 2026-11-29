@@ -105,7 +105,7 @@ setPalette(0, true);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "O", "L", "J"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y", "U", "I", "L", "J"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -446,11 +446,23 @@ async function initAudio() {
   return startAnalysers(stream, bh ? bh.label : "default");
 }
 let curAc = null;
+let curSrc = null;
+let touchQuiet = 0, touchMsg = "";
+function primeAudio() {
+  try {
+    if (!curAc) curAc = new (window.AudioContext || window.webkitAudioContext)();
+    if (curAc.state !== "running") curAc.resume().catch(() => {});
+  } catch {}
+}
+// gestos que o iOS e os navegadores aceitam pra liberar áudio
+for (const ev of ["touchend", "pointerup", "click", "keydown"]) addEventListener(ev, primeAudio, { passive: true });
 let audioSource = "";
 async function startAnalysers(stream, label) {
-  if (curAc) curAc.close().catch(() => {});
-  const ac = new AudioContext();
+  // um contexto de áudio só, criado dentro do gesto (primeAudio): o iOS só deixa o som
+  // andar se o contexto nasce ou é retomado no fim de um toque
+  const ac = curAc || new AudioContext();
   curAc = ac;
+  if (curSrc) { try { curSrc.disconnect(); } catch {} }
   audioSource = label;
   // navegadores de computador (Safari, Firefox) só liberam o áudio depois de um gesto:
   // não trava a abertura esperando, e acorda no primeiro toque ou tecla
@@ -459,6 +471,7 @@ async function startAnalysers(stream, label) {
   addEventListener("keydown", wake);
   addEventListener("pointerdown", wake);
   const src = ac.createMediaStreamSource(stream);
+  curSrc = src;
   analyser = ac.createAnalyser();
   analyser.fftSize = 2048;
   analyser.smoothingTimeConstant = 0.82;
@@ -494,6 +507,11 @@ async function startAnalysers(stream, label) {
   bandF.connect(analyserBand);
   freq = new Uint8Array(analyser.frequencyBinCount);
   nlog(`audio ok input=${label}`);
+  if (IS_TOUCH) {
+    hud.className = "";
+    hud.textContent = "";
+    document.body.classList.remove("micerr");
+  }
 }
 // navegador de computador (Chrome/Edge): em vez do microfone, ouve o som de uma aba ou do
 // sistema pela janela de compartilhamento. Precisa de um gesto (tecla D ou clique).
@@ -5664,9 +5682,10 @@ if (IS_TOUCH) {
   addEventListener("pointerdown", (e) => {
     sx = e.clientX; sy = e.clientY; st = performance.now();
     dismissOnboard();
-    askAudio();
   });
   addEventListener("pointerup", (e) => {
+    primeAudio();
+    askAudio();
     const dx = e.clientX - sx, dy = e.clientY - sy;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && performance.now() - st < 700) step(dx < 0 ? 1 : -1);
     showBar();
@@ -6853,7 +6872,18 @@ function animate() {
       `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y U I L J")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
-      hud.innerHTML = html;
+      if (!IS_TOUCH) hud.innerHTML = html;
+    }
+    // celular: avisa quando o som não está chegando, em vez de ficar parado sem explicação
+    if (IS_TOUCH && analyser && frame % 30 === 0 && !document.body.classList.contains("micerr")) {
+      const asleep = curAc && curAc.state !== "running";
+      touchQuiet = silent ? touchQuiet + 1 : 0;
+      const msg = asleep ? "toque na tela pra ligar o som" : touchQuiet > 12 ? "não estou ouvindo nada — aumente o som ou chegue mais perto da caixa" : "";
+      if (msg !== touchMsg) {
+        touchMsg = msg;
+        hud.className = msg ? "err" : "";
+        hud.textContent = msg;
+      }
     }
     if (frame % 300 === 0) {
       const bs = beatSt;
