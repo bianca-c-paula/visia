@@ -3331,9 +3331,9 @@ const kalMode = makePsy(`
     p = site + rot((hs.y - 0.5) * amt * 1.6) * (p - site);
     // --- mergulho infinito: quatro cópias aninhadas em volta do terceiro olho ---
     // demora na imagem inteira e depois mergulha de uma vez
-    // o mergulho nunca para de vez: só desacelera na imagem inteira
+    // demora na imagem inteira e depois mergulha de uma vez
     float f = fract(uZoom);
-    f = mix(f, f * f * f * (f * (f * 6.0 - 15.0) + 10.0), 0.55);
+    f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     vec3 col = vec3(0.0);
     float s0 = pow(3.0, f);
     if (uFace < 0.5) {
@@ -3349,10 +3349,7 @@ const kalMode = makePsy(`
     } else {
       // versão "rosto à mostra": a câmera chega perto do rosto, e a próxima imagem
       // só nasce do terceiro olho no fim do mergulho
-      // a imagem está viva: ondula devagar como pano no calor de uma fogueira
-      vec2 q0 = (p - uPiv) / s0 + uPiv;
-      q0 += 0.014 * vec2(kn(q0 * 2.5 + vec2(0.0, uTime * 0.22)) - 0.5, kn(q0 * 2.5 + vec2(7.0, -uTime * 0.19)) - 0.5);
-      col = pic(q0);
+      col = pic((p - uPiv) / s0 + uPiv);
       float born = smoothstep(0.6, 0.92, f);
       if (born > 0.0) {
         float s1 = pow(3.0, f - 1.0);
@@ -3372,11 +3369,7 @@ const kalMode = makePsy(`
     float gap = smoothstep(0.0, 0.02 + amt * 0.16, edge);
     col *= mix(1.0, gap, min(1.0, amt * 3.0));
     col += vec3(1.0, 0.25, 0.05) * (1.0 - gap) * smoothstep(0.0, 0.01, edge) * min(1.0, amt * 3.0) * 0.8;
-    // fogo embaixo: o chão de cremação onde ela dança
-    float fl = kn(vec2(uv.x * 3.0, uv.y * 2.2 - uTime * 0.9)) * 0.6 + kn(vec2(uv.x * 7.0 + 3.0, uv.y * 5.0 - uTime * 1.6)) * 0.4;
-    float fm = smoothstep(0.45, 1.0, fl + (-uv.y - 0.32) * 2.2) * smoothstep(-0.1, -0.5, uv.y);
-    col += mix(vec3(1.0, 0.2, 0.03), vec3(1.0, 0.6, 0.15), fm) * fm * (0.22 + uBass * 0.3);
-    col = min(col, vec3(1.0)) * (0.82 + uBeat * 0.12);
+    col *= 0.82 + uBeat * 0.22;
     gl_FragColor = vec4(col, 1.0);
   }
 `);
@@ -4920,7 +4913,7 @@ function animate() {
       const K = kalSt;
       if (u.uHas.value < 0.5) kalPick();
       // trinca a cada kick; explode no drop; outra imagem a cada 32 batidas (na explosão)
-      if (beat && mus.beats % 4 === 0) K.shatter = Math.max(K.shatter, 0.06 + bass * 0.08);
+      if (beat) K.shatter = Math.max(K.shatter, 0.1 + bass * 0.16);
       const drop = mus.state === "drop" && t - mus.dropT < 0.02;
       if (drop || (beat && mus.beats - K.picked >= 32)) {
         K.shatter = 1;
@@ -4934,8 +4927,7 @@ function animate() {
       u.uShatter.value = K.shatter;
       // o mergulho anda com a música e inverte no break (o tempo anda pra trás)
       K.dir += ((mus.state === "break" ? -0.6 : 1) - K.dir) * 0.03;
-      K.vel = (K.vel ?? 0.12) + (0.09 + bass * 0.22 + mid * 0.06 - (K.vel ?? 0.12)) * 0.05;
-      u.uZoom.value += K.dir * 0.016 * K.vel;
+      u.uZoom.value += K.dir * 0.016 * (0.07 + bass * 0.28 + mid * 0.08);
     }
     if (pm === geoMode) {
       const G = geoSt;
