@@ -2150,7 +2150,9 @@ function addImage(url) {
         out.userData.aspect = asp;
         out.userData.oval = oval;
         out.userData.name = name;
-        (tarotPools[name.startsWith("tribal-") ? "tribal" : "irezumi"] ||= []).push(out);
+        // carpa recortada vira peixe nadando; o resto é figura de centro
+        const isKoi = /karper|carp|koi/.test(name) && !oval;
+        (tarotPools[name.startsWith("tribal-") ? "tribal" : isKoi ? "koi" : "irezumi"] ||= []).push(out);
         return;
       }
       if (name.startsWith("gotico-")) {
@@ -3601,7 +3603,6 @@ const kalMode = makePsy(`
   }
 `);
 Object.assign(kalMode.u, { uFire: { value: fireAtlas }, uFireN: { value: 0 }, uFlame: { value: flameTex }, uFan: { value: 0 }, uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uShatter: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.24) }, uFace: { value: 1 } });
-fireUsers.push(kalMode);
 const kalSt = { shatter: 0, last: null, picked: -99, dir: 1 };
 function kalPick() {
   const all = tarotPools.kalifull || [];
@@ -4456,13 +4457,15 @@ const triMode = makePsy(`
     vec3 gold = vec3(0.95, 0.7, 0.22);
     float px = 1.5 / uRes.y;
     // fundo: faixas verticais. Preta com runas vermelhas, osso com labirinto preto
+    // o fundo inteiro balança devagar e respira, como pano de tenda
+    vec2 bu = rot(sin(uTime * 0.13) * 0.09) * uv * (1.0 + 0.06 * sin(uTime * 0.21));
     float bw = 0.19;
-    float bx = uv.x / bw;
+    float bx = bu.x / bw + uTime * 0.02;
     float bid = floor(bx);
     float bf = fract(bx);
     float hb = th1(bid + 11.0);
     float dir = mod(bid, 2.0) < 0.5 ? 1.0 : -1.0;
-    float sy = uv.y / bw + dir * uTravel * 0.012 * (0.6 + hb);
+    float sy = bu.y / bw + dir * (uTravel * 0.05 * (0.6 + hb) + uGl * 0.25);
     vec3 col;
     if (mod(bid, 2.0) < 0.5) {
       // runas: uma por célula, trocando de desenho com a batida
@@ -4481,7 +4484,9 @@ const triMode = makePsy(`
       float ring = step(0.5, fract(m * 9.0 * 0.5 + 0.25));
       float door = step(abs((mod(ringI + cy, 2.0) < 0.5 ? f.x : f.y)), 0.045) * step(0.11, m);
       float wall = ring * (1.0 - door);
-      col = mix(bone * (0.5 + 0.2 * tn(uv * 40.0)), ink, wall);
+      // cada casa do labirinto acende numa faixa do som
+      float lamp = fft(th2(vec2(bid, cy)) * 0.6 + 0.02);
+      col = mix(bone * (0.4 + 0.2 * tn(uv * 40.0) + lamp * 0.55), ink, wall);
     }
     // fio preto entre as faixas
     col = mix(col, ink, smoothstep(0.03, 0.015, min(bf, 1.0 - bf)));
@@ -4489,7 +4494,7 @@ const triMode = makePsy(`
     // colar: fileiras de contas de ouro com miolo vermelho, em cima e embaixo
     for (int rw = 0; rw < 2; rw++) {
       float yc = rw == 0 ? -0.43 : 0.45;
-      vec2 q = vec2(uv.x * 14.0 + (rw == 0 ? uTravel * 0.01 : -uTravel * 0.01), (uv.y - yc) * 14.0);
+      vec2 q = vec2(uv.x * 14.0 + (rw == 0 ? uTravel * 0.06 : -uTravel * 0.06), (uv.y - yc) * 14.0);
       if (abs(q.y) < 0.75) {
         float id = floor(q.x);
         vec2 f = vec2(fract(q.x) - 0.5, q.y);
@@ -4506,25 +4511,32 @@ const triMode = makePsy(`
       vec2 c0 = vec2(0.0, 0.0);
       // espinhos de ouro saindo de trás da máscara, crescendo com o som
       vec2 sv = uv - c0;
-      float sr = length(sv * vec2(1.0, 0.82)), sa = atan(sv.y, sv.x);
+      // onda do kick: um anel vermelho abre de trás da máscara a cada batida
+      float kr = length(sv);
+      float ring = exp(-abs(kr - 0.2 - uRipple * 0.06) * 26.0) * uRippleA;
+      col = mix(col, red, clamp(ring * 1.4, 0.0, 0.85));
+      // a coroa de espinhos gira devagar; uma segunda, maior, gira ao contrário atrás
+      for (int cr = 0; cr < 2; cr++) {
+      float fcr = float(cr);
+      float sr = length(sv * vec2(1.0, 0.82)) / (cr == 0 ? 1.45 : 1.0), sa = atan(sv.y, sv.x) + (cr == 0 ? -uTime * 0.11 : uTime * 0.16) + uGl * 0.12 * (cr == 0 ? -1.0 : 1.0);
       float N = 18.0;
       float sec = sa / (2.0 * PI) * N;
       float sid = floor(sec), sf = fract(sec) - 0.5;
       float R0 = 0.27;
-      float L = 0.13 + 0.14 * fft(th1(sid + 5.0) * 0.5 + 0.02) + uEn * 0.05;
+      float L = 0.11 + 0.16 * fft(th1(sid + 5.0 + fcr * 9.0) * 0.5 + 0.02) + uEn * 0.07;
       float rho = sr - R0;
       float along = clamp(rho / L, 0.0, 1.0);
       float halfW = 0.021 * (1.0 - along);
       float xw = sf * (2.0 * PI / N) * sr;
-      // só pros lados e pra cima; embaixo fica o pescoço
-      float side = step(-0.6, sin(sa));
-      if (rho > 0.0 && rho < L && side > 0.5) {
+      if (rho > 0.0 && rho < L) {
         float sd = halfW - abs(xw);
         vec3 metal = gold * (0.4 + 0.75 * smoothstep(-halfW, halfW, xw + halfW * 0.3)) + vec3(1.0, 0.95, 0.8) * smoothstep(0.004, 0.0, abs(xw + halfW * 0.35)) * 0.6;
         // anéis torneados na base
         metal *= 0.7 + 0.3 * step(0.5, fract(rho * 70.0)) * step(along, 0.42) + 0.3 * step(0.42, along);
+        metal *= cr == 0 ? 0.55 : 1.0;
         col = mix(col, metal, smoothstep(0.0, px, sd));
         col = mix(col, ink, smoothstep(px * 2.5, px, abs(sd)));
+      }
       }
       // a máscara, firme, com contorno vermelho grosso e fio preto
       float hh = 0.84;
@@ -4575,6 +4587,7 @@ const ireMode = makePsy(`
   ${FIRE_LIB}
   uniform sampler2D uF; uniform float uFAsp; uniform float uOv; uniform sampler2D uFn; uniform float uFnAsp; uniform float uOvN;
   uniform float uMix; uniform float uHas; uniform float uEn; uniform sampler2D uFlame;
+  uniform sampler2D uK0; uniform float uK0Asp; uniform sampler2D uK1; uniform float uK1Asp; uniform float uHasK;
   float ih1(float x){ return fract(sin(x * 127.1) * 43758.5453); }
   float ih2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float inz(vec2 p){
@@ -4683,6 +4696,31 @@ const ireMode = makePsy(`
       col = mix(col, ink, smoothstep(0.05, 0.35, h1) * (1.0 - a.a));
       col = mix(col, a.rgb, a.a);
     }
+    // duas carpas nadando em círculo em volta do sol, uma atrás da outra, o corpo ondulando
+    if (uHasK > 0.5) {
+      for (int i = 0; i < 2; i++) {
+        float th = uTime * 0.16 + float(i) * PI;
+        vec2 rad2 = vec2(0.34 * asp, 0.33);
+        vec2 kc = vec2(cos(th), sin(th)) * rad2 + vec2(0.0, 0.03);
+        vec2 tg = normalize(vec2(-sin(th) * rad2.x, cos(th) * rad2.y));
+        // a cabeça da carpa (pra cima na gravura) aponta pro lado que ela nada
+        vec2 lp = uv - kc;
+        vec2 q = vec2(lp.x * tg.y - lp.y * tg.x, dot(lp, tg));
+        float kh = 0.5;
+        float kasp = i == 0 ? uK0Asp : uK1Asp;
+        vec2 t = q / vec2(kh * kasp, kh) + 0.5;
+        t.x += 0.05 * sin(t.y * 6.0 - uTime * 4.0 + float(i) * 2.0) * (1.0 - t.y);
+        if (t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0) {
+          vec4 k = i == 0 ? texture2D(uK0, t) : texture2D(uK1, t);
+          vec3 kc3 = clamp((k.rgb - 0.08) / 0.8, 0.0, 1.0);
+          float kl = dot(kc3, vec3(0.299, 0.587, 0.114));
+          // carpa de tatuagem: tinta escura vira nanquim, o claro ganha vermelho e ouro
+          vec3 koi = mix(ink, mix(vec3(0.9, 0.2, 0.08), vec3(1.0, 0.78, 0.35), smoothstep(0.35, 0.8, kl)), smoothstep(0.12, 0.45, kl));
+          koi *= 0.85 + 0.3 * fft(0.05 + float(i) * 0.3);
+          col = mix(col, koi, k.a);
+        }
+      }
+    }
     // e uma fileira de chamas na frente, embaixo
     vec4 f2 = flames(uv + vec2(0.13, 0.0), -0.52, 4.5, 0.3, 5.0);
     col = mix(col, f2.rgb, f2.a);
@@ -4692,7 +4730,7 @@ const ireMode = makePsy(`
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(ireMode.u, { uF: { value: null }, uFAsp: { value: 0.7 }, uOv: { value: 0 }, uFn: { value: null }, uFnAsp: { value: 0.7 }, uOvN: { value: 0 }, uMix: { value: 1 }, uHas: { value: 0 }, uEn: { value: 0 }, uFlame: { value: flameTex }, uFire: { value: fireAtlas }, uFireN: { value: 0 } });
+Object.assign(ireMode.u, { uF: { value: null }, uFAsp: { value: 0.7 }, uOv: { value: 0 }, uFn: { value: null }, uFnAsp: { value: 0.7 }, uOvN: { value: 0 }, uMix: { value: 1 }, uHas: { value: 0 }, uEn: { value: 0 }, uFlame: { value: flameTex }, uFire: { value: fireAtlas }, uFireN: { value: 0 }, uK0: { value: null }, uK0Asp: { value: 0.5 }, uK1: { value: null }, uK1Asp: { value: 0.5 }, uHasK: { value: 0 } });
 fireUsers.push(ireMode);
 const ireSt = { picked: -99, last: null };
 // mesma troca do tribal: a próxima figura toma o lugar em manchas
@@ -5425,7 +5463,9 @@ function updateMusic(bass, mid, beat, high = 0) {
   const trailT = melting ? 1 : Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
   tu.uAmt.value += (trailT - tu.uAmt.value) * 0.08;
   const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group].includes(MODES[mode].group);
-  const soft = (festa ? 0.55 : 1) * (photoMode ? 0.15 : 1);
+  // a tela inteira não pulsa mais junto no kick (a pedido): quem pulsa são os objetos
+  // de cada visual. Fica só um resto mínimo de zoom
+  const soft = 0.12;
   tu.uIn.value = festa ? trans.k * trans.k * (3 - 2 * trans.k) : 1;
   tu.uZoom.value = 1.008 + (bass * 0.03 + mus.pulse * 0.012) * soft;
   tu.uRot.value = trailDir * (0.002 + mid * 0.012);
@@ -5929,6 +5969,14 @@ function animate() {
       }
     }
     if (pm === ireMode) {
+      const koi = tarotPools.koi || [];
+      if (u.uHasK.value < 0.5 && koi.length) {
+        u.uK0.value = koi[0];
+        u.uK0Asp.value = koi[0].userData.aspect;
+        u.uK1.value = koi[koi.length > 1 ? 1 : 0];
+        u.uK1Asp.value = u.uK1.value.userData.aspect;
+        u.uHasK.value = 1;
+      }
       if (u.uHas.value < 0.5) figPick(ireMode, ireSt, "irezumi");
       if (u.uMix.value >= 1 && beat && mus.beats - ireSt.picked >= 64) figPick(ireMode, ireSt, "irezumi");
       if (u.uMix.value < 1) {
