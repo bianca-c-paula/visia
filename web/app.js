@@ -201,7 +201,21 @@ class TrailPass extends Pass {
     this.rtB = new THREE.WebGLRenderTarget(innerWidth, innerHeight, opt);
   }
   setSize(w, h) {
-    this.rtA.setSize(w, h);
+    // ao mudar de tamanho (janela ou resolução adaptativa) o eco é copiado pro buffer
+    // novo: antes ele era apagado e a imagem dava uma piscada
+    if (this.rtA.width !== w || this.rtA.height !== h) {
+      const old = this.rtA;
+      const fresh = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+      try {
+        const prev = renderer.getRenderTarget();
+        this.copy.material.map = old.texture;
+        renderer.setRenderTarget(fresh);
+        this.copy.render(renderer);
+        renderer.setRenderTarget(prev);
+      } catch {}
+      old.dispose();
+      this.rtA = fresh;
+    }
     this.rtB.setSize(w, h);
     this.uniforms.uAsp.value = w / h;
   }
@@ -6675,11 +6689,26 @@ function animate() {
   const nowMs = performance.now();
   if (perf.last) perf.avg += (Math.min(100, nowMs - perf.last) - perf.avg) * 0.03;
   perf.last = nowMs;
-  if (frame % 90 === 0 && frame > 180) {
+  // Só desce. Cada visual guarda o teto que aguentou e volta nele quando é escolhido de
+  // novo; subir no meio do visual fazia a resolução ficar indo e voltando sem parar
+  perf.caps ||= {};
+  const mName = MODES[mode].name;
+  if (perf.mode !== mName) {
+    perf.mode = mName;
+    perf.settle = frame + 150;
+    const want = perf.caps[mName] ?? perf.max;
+    if (want !== perf.ratio) {
+      perf.ratio = want;
+      renderer.setPixelRatio(want);
+      composer.setPixelRatio(want);
+    }
+    perf.avg = 16.7;
+  }
+  if (frame % 90 === 0 && frame > 180 && frame > perf.settle) {
     let r = perf.ratio;
-    if (perf.avg > 20) r = Math.max(0.5, r - 0.15);
-    else if (perf.avg < 17.2 && r < perf.max) r = Math.min(perf.max, r + 0.1);
+    if (perf.avg > 21.5) r = Math.max(0.5, r - 0.15);
     if (r !== perf.ratio) {
+      perf.caps[mName] = r;
       perf.ratio = r;
       renderer.setPixelRatio(r);
       composer.setPixelRatio(r);
