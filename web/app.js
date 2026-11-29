@@ -5129,19 +5129,23 @@ function relPick() {
 // sua faixa do som; o kick manda uma onda de brilho do centro pra fora.
 const floMode = makePsy(`
   uniform float uEn; uniform float uKs; uniform float uRun; uniform float uL[8]; uniform float uMorph;
+  uniform float uBs; uniform float uTw; uniform float uStep;
   // furta-cor: o arco-íris inteiro, girando com o ângulo e o nível
   vec3 iri(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
   vec3 fr(vec2 uv){
     // simetria nos dois eixos, com o eixo horizontal mandando
     vec2 z = abs(uv) * vec2(0.9, 1.35);
-    z *= 1.1 + 0.15 * sin(uMorph * 0.11);
-    // o parâmetro anda devagar: a forma inteira se reorganiza
-    vec2 c = vec2(0.62 + 0.14 * sin(uMorph * 0.13) + 0.03 * uEn, 0.48 + 0.14 * cos(uMorph * 0.09));
+    // o grave puxa o desenho pra perto: os fios crescem com o peso do som
+    z *= 1.1 + 0.15 * sin(uMorph * 0.11) - 0.16 * uBs;
+    // a cada batida a forma dá um passo e se rearruma; o grave e os médios empurram
+    vec2 c = vec2(0.62 + 0.14 * sin(uMorph * 0.13 + uStep * 0.9) + 0.07 * uBs, 0.48 + 0.14 * cos(uMorph * 0.09 + uStep * 0.7) + 0.05 * uTw);
     vec3 col = vec3(0.0);
     float rr = length(uv);
     for (int i = 0; i < 8; i++) {
       float fi = float(i);
       z = abs(z) / clamp(dot(z, z), 0.05, 6.0) - c;
+      // médios e agudos torcem cada nível, um pra cada lado
+      z = rot(uTw * 0.2 * (mod(fi, 2.0) < 0.5 ? 1.0 : -1.0)) * z;
       float lv = uL[i];
       // fios: perto dos eixos e de um círculo; níveis fundos = fios mais finos
       float k = 26.0 + fi * 16.0;
@@ -5174,8 +5178,8 @@ const floMode = makePsy(`
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(floMode.u, { uEn: { value: 0 }, uKs: { value: 0 }, uRun: { value: 2 }, uL: { value: [0, 0, 0, 0, 0, 0, 0, 0] }, uMorph: { value: 0 } });
-const floSt = { en: 0, k: 0, run: 2, morph: 0 };
+Object.assign(floMode.u, { uEn: { value: 0 }, uKs: { value: 0 }, uRun: { value: 2 }, uL: { value: [0, 0, 0, 0, 0, 0, 0, 0] }, uMorph: { value: 0 }, uBs: { value: 0 }, uTw: { value: 0 }, uStep: { value: 0 } });
+const floSt = { en: 0, k: 0, run: 2, morph: 0, bs: 0, tw: 0, step: 0, stepT: 0 };
 // pena: criatura simétrica nos dois eixos, feita de lâminas cromadas. Asas em
 // leque, lanças pros lados, samambaias enroladas em espiral, chifres roxos com
 // esferas, cordões de pérolas e um cristal facetado no centro. Tudo metal: cada
@@ -5183,6 +5187,7 @@ const floSt = { en: 0, k: 0, run: 2, morph: 0 };
 // as pérolas piscam cada uma na sua faixa e o kick corre da base à ponta.
 const penMode = makePsy(`
   uniform float uEn; uniform float uKs; uniform float uRun; uniform float uL[8]; uniform float uMorph;
+  uniform float uBs; uniform float uStep;
   ${CHROME_ENV}
   vec3 iri(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
   float h1(float x){ return fract(sin(x * 127.1) * 43758.5453); }
@@ -5206,7 +5211,7 @@ const penMode = makePsy(`
     float t = q.y / L;
     float ax = abs(q.x);
     if (t < -0.2 || t > 1.3 || ax > W * 1.2) return vec4(0.0);
-    float slant = 1.3 - 0.5 * lvl;
+    float slant = 1.45 - 0.95 * lvl;
     float yy = q.y - ax * slant - ax * ax * 1.6 / W;
     float k = floor(yy / s);
     float y0 = (k + 0.5) * s;
@@ -5244,9 +5249,12 @@ const penMode = makePsy(`
   void straight(inout vec3 col, vec2 p, vec2 c, float ang, float L, float W, float bend, float s, float id, float lvl, float hue){
     vec2 q = rot(-ang) * (p - c);
     q.x += bend * q.y * q.y / L;
-    float sh = feather(q + rot(-ang) * vec2(-0.012, 0.014), L * (0.9 + 0.2 * lvl), W, s, id, lvl, hue).a;
+    // a pena ondula da base à ponta e estica com a sua faixa do som
+    q.x += 0.02 * sin(q.y * 14.0 - uMorph * 2.2 + id) * (0.4 + uEn) * q.y / L;
+    float LL = L * (0.78 + 0.5 * lvl);
+    float sh = feather(q + rot(-ang) * vec2(-0.012, 0.014), LL, W, s, id, lvl, hue).a;
     col *= 1.0 - 0.6 * sh;
-    put(col, feather(q, L * (0.9 + 0.2 * lvl), W, s, id, lvl, hue));
+    put(col, feather(q, LL, W, s, id, lvl, hue));
   }
   // samambaia: a mesma pena enrolada numa espiral
   void fern(inout vec3 col, vec2 p, vec2 c, float r0, float b, float turns, float dir, float W, float id, float lvl, float hue){
@@ -5254,8 +5262,8 @@ const penMode = makePsy(`
     d.x *= dir;
     float r = length(d);
     if (r > r0 * 1.6 + W) return;
-    float th = atan(d.y, d.x) + 0.25 * sin(uMorph * 0.3 + id);
-    float open = 1.0 + 0.14 * lvl;
+    float th = atan(d.y, d.x) + 0.25 * sin(uMorph * 0.3 + id) + 0.5 * sin(uStep * 0.8 + id) + 0.6 * uBs;
+    float open = 1.0 + 0.4 * lvl + 0.15 * uBs;
     for (int n = 0; n < 3; n++) {
       float tn = th + 6.2832 * float(n);
       if (tn < 0.0 || tn > turns * 6.2832) continue;
@@ -5277,8 +5285,9 @@ const penMode = makePsy(`
     float an = atan(d.x, d.y);
     float u = (an - a0) / (a1 - a0);
     if (u < 0.0 || u > 1.0 || abs(length(d) - R) > r * 1.3) return;
-    float k = floor(u * n);
-    float ac = a0 + (k + 0.5) / n * (a1 - a0);
+    float slide = fract(uMorph * 0.12 + id * 0.3);
+    float k = floor(u * n - slide);
+    float ac = a0 + (k + 0.5 + slide) / n * (a1 - a0);
     float on = fft(0.04 + fract(k * 0.37 + id * 0.3) * 0.55);
     float sz = r * (0.55 + 0.45 * sin(PI * (k + 0.5) / n)) * (0.85 + 0.4 * on);
     pearl(col, d - vec2(sin(ac), cos(ac)) * R, sz, mix(vec3(0.95, 0.9, 0.8), iri(0.83 + k * 0.01 + uHue), mod(k, 2.0)), on);
@@ -5330,14 +5339,16 @@ const penMode = makePsy(`
   // leques e espirais embaixo, esfera no centro
   vec3 creature(vec2 p){
     vec3 col = vec3(0.0);
-    float sw = 0.06 * sin(uMorph * 0.35);
+    float sw = 0.07 * sin(uMorph * 0.6) + 0.26 * uBs + 0.1 * sin(uStep * 1.6);
+    // chifres e tentáculos balançam em volta do centro
+    vec2 ph = rot(0.1 * sin(uMorph * 0.7) + 0.22 * uBs) * p;
     // atrás: leque largo de penas pra baixo e pros lados
     straight(col, p, vec2(0.06, -0.04), 1.95 + sw, 0.42, 0.1, 0.25, 0.04, 6.0, uL[4], 0.5);
     straight(col, p, vec2(0.05, -0.05), 2.35 + sw, 0.4, 0.1, 0.2, 0.04, 5.0, uL[3], 0.47);
     straight(col, p, vec2(0.03, -0.06), 2.75 + sw * 0.6, 0.36, 0.085, 0.12, 0.036, 4.0, uL[3], 0.44);
     // chifres roxos de contas saindo pros lados
-    horn(col, p, vec2(0.46, -0.52), 0.6, -0.45, 0.55, 0.024, 1.0);
-    horn(col, p, vec2(0.3, 0.42), 0.4, 3.6, 2.45, 0.012, 4.0);
+    horn(col, ph, vec2(0.46, -0.52), 0.6, -0.45, 0.55, 0.024, 1.0);
+    horn(col, ph, vec2(0.3, 0.42), 0.4, 3.6, 2.45, 0.012, 4.0);
     // cordões de pérolas subindo em arco
     pearls(col, p, vec2(0.0, 0.02), 0.36, 0.25, 1.15, 14.0, 0.009, 2.0);
     pearls(col, p, vec2(0.0, -0.02), 0.4, 2.0, 2.9, 12.0, 0.007, 5.0);
@@ -5348,8 +5359,8 @@ const penMode = makePsy(`
     // corpo: lâminas azuis deitadas, o eixo horizontal da criatura
     straight(col, p, vec2(0.04, 0.0), 1.5708, 0.4, 0.05, 0.0, 0.022, 14.0, uL[1], 0.62);
     // tentáculos listrados enrolando dos lados
-    stripe(col, p, vec2(0.26, 0.14), 0.13, 3.4, 0.9, 0.022, 1.0);
-    stripe(col, p, vec2(0.3, -0.13), 0.12, -0.3, 2.3, 0.018, 2.0);
+    stripe(col, ph, vec2(0.26, 0.14), 0.13 + 0.03 * uBs, 3.4, 0.9, 0.022, 1.0);
+    stripe(col, ph, vec2(0.3, -0.13), 0.12 + 0.03 * uBs, -0.3, 2.3, 0.018, 2.0);
     // espirais de samambaia embaixo e dos lados
     fern(col, p, vec2(0.13, -0.26), 0.11, 0.2, 1.7, -1.0, 0.06, 23.0, uL[1], 0.5);
     fern(col, p, vec2(0.36, -0.2), 0.08, 0.22, 1.5, 1.0, 0.045, 25.0, uL[2], 0.46);
@@ -5361,8 +5372,8 @@ const penMode = makePsy(`
     straight(col, p, vec2(0.0, 0.0), 2.6, 0.18, 0.04, -0.2, 0.017, 34.0, uL[3], 0.5);
     pearls(col, p, vec2(0.0, 0.0), 0.12, 0.15, 3.0, 12.0, 0.008, 3.0);
     // cristais no eixo e nos lados
-    gem(col, p - vec2(0.0, 0.25), 0.035, 0.16, 0.08, 0.5);
-    gem(col, p - vec2(0.0, -0.25), 0.03, 0.07, 0.15, 0.3);
+    gem(col, p - vec2(0.0, 0.25 + 0.05 * uKs), 0.035, 0.16, 0.08, 0.5);
+    gem(col, p - vec2(0.0, -0.25 - 0.05 * uKs), 0.03, 0.07, 0.15, 0.3);
     gem(col, p - vec2(0.47, 0.0), 0.05, 0.022, 0.022, 0.5);
     // esfera do centro com malha de luz
     vec2 d = p;
@@ -5371,7 +5382,7 @@ const penMode = makePsy(`
       vec3 sc = chrome(d / 0.085 * 0.97, iri(0.48 + uHue), 0.3);
       float z = sqrt(1.0 - rho * rho);
       vec2 sph = d / 0.085 / (1.0 + z);
-      float mesh = smoothstep(0.9, 1.0, abs(sin(atan(sph.y, sph.x) * 6.0 + uMorph * 0.3))) + smoothstep(0.9, 1.0, abs(sin(length(sph) * 22.0 - uMorph)));
+      float mesh = smoothstep(0.9, 1.0, abs(sin(atan(sph.y, sph.x) * 6.0 + uMorph * 0.3 + uStep * 1.5))) + smoothstep(0.9, 1.0, abs(sin(length(sph) * 22.0 - uMorph)));
       sc += iri(0.45 + uHue) * mesh * (0.5 + 1.2 * uL[0] + uKs);
       col = mix(col, sc, smoothstep(1.0, 0.95, rho));
     }
@@ -5388,7 +5399,7 @@ const penMode = makePsy(`
     // a criatura maior e escura atrás, depois a da frente
     vec3 back = creature(p * 0.48 + vec2(0.0, 0.02));
     col = mix(col, vec3(dot(back, vec3(0.33))) * vec3(0.06, 0.16, 0.42) * 0.3, step(0.01, max(max(back.r, back.g), back.b)));
-    vec3 fg = creature(p * 0.95);
+    vec3 fg = creature(p * (0.98 - 0.09 * uBs));
     col = mix(col, fg, step(0.006, max(max(fg.r, fg.g), fg.b)));
     // faíscas verdes soltas
     vec2 sc = floor(uv * 26.0);
@@ -5400,8 +5411,8 @@ const penMode = makePsy(`
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(penMode.u, { uEn: { value: 0 }, uKs: { value: 0 }, uRun: { value: 2 }, uL: { value: [0, 0, 0, 0, 0, 0, 0, 0] }, uMorph: { value: 0 } });
-const penSt = { en: 0, k: 0, run: 2, morph: 0 };
+Object.assign(penMode.u, { uEn: { value: 0 }, uKs: { value: 0 }, uRun: { value: 2 }, uL: { value: [0, 0, 0, 0, 0, 0, 0, 0] }, uMorph: { value: 0 }, uBs: { value: 0 }, uStep: { value: 0 } });
+const penSt = { en: 0, k: 0, run: 2, morph: 0, bs: 0, step: 0, stepT: 0 };
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -6753,10 +6764,17 @@ function animate() {
     if (pm === floMode) {
       const F = floSt;
       F.en += (bass * 0.6 + mid * 0.4 - F.en) * 0.05;
-      if (beat) { F.k = 0.6 + bass * 0.4; F.run = 0; }
+      if (beat) { F.k = 0.6 + bass * 0.4; F.run = 0; F.stepT += 0.45 + bass * 0.5; }
       F.k *= 0.95;
       F.run += 0.035;
       F.morph += 0.016 * (0.5 + F.en * 1.6);
+      // a forma segue o som: grave rápido, torção pelos médios/agudos, passo por batida
+      F.bs += (bass - F.bs) * 0.2;
+      F.tw += (mid * 0.6 + high * 0.8 - F.tw) * 0.1;
+      F.step += (F.stepT - F.step) * 0.14;
+      u.uBs.value = F.bs;
+      u.uTw.value = F.tw;
+      u.uStep.value = F.step;
       u.uEn.value = F.en;
       u.uKs.value = F.k;
       u.uRun.value = F.run;
@@ -6769,17 +6787,22 @@ function animate() {
     if (pm === penMode) {
       const F = penSt;
       F.en += (bass * 0.6 + mid * 0.4 - F.en) * 0.05;
-      if (beat) { F.k = 0.6 + bass * 0.4; F.run = 0; }
+      if (beat) { F.k = 0.6 + bass * 0.4; F.run = 0; F.stepT += 0.5 + bass * 0.5; }
       F.k *= 0.95;
       F.run += 0.03;
-      F.morph += 0.016 * (0.5 + F.en * 1.4);
+      F.morph += 0.016 * (0.6 + F.en * 2.2);
+      // o corpo segue o som: grave abre as asas, cada batida dá um passo
+      F.bs += (bass - F.bs) * 0.2;
+      F.step += (F.stepT - F.step) * 0.14;
       u.uEn.value = F.en;
       u.uKs.value = F.k;
       u.uRun.value = F.run;
       u.uMorph.value = F.morph;
+      u.uBs.value = F.bs;
+      u.uStep.value = F.step;
       for (let i = 0; i < 8; i++) {
         const amp = freq[Math.floor((0.02 + i * 0.07) * freq.length)] / 255;
-        u.uL.value[i] += (amp - u.uL.value[i]) * 0.14;
+        u.uL.value[i] += (amp - u.uL.value[i]) * 0.22;
       }
     }
     if (pm === ferMode) {
