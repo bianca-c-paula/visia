@@ -1,7 +1,7 @@
 # Visia
 
-**Visuais psicodélicos que dançam com a música, feitos pra projetar em festas e live sets.**
-*Psychedelic visuals that dance to the music, made for projection at parties and live sets.* — [English below](#english)
+**Visualizador de música em tempo real.**
+*Real-time music visualizer.* — [English below](#english)
 
 <p align="center">
   <img src="docs/devi.jpg" width="32%" alt="devi" />
@@ -9,7 +9,7 @@
   <img src="docs/irezumi.jpg" width="32%" alt="irezumi" />
 </p>
 
-O Visia escuta o som que está tocando e desenha em tempo real: 23 visuais, de fractais e geometria sagrada a colagens com deusas, budas dourados, uma catedral gótica, máscaras, tatuagem japonesa e felinos que derretem em furta-cor. Ele percebe a batida, o BPM, as viradas e o drop, e muda junto com a música.
+O Visia escuta o som que está tocando e desenha em tempo real. São 23 visuais que acompanham a batida, o BPM e as mudanças da música.
 
 Feito pra ser confortável de assistir: sem estrobo, sem flash branco, a tela não pulsa inteira no kick (cada objeto reage por conta própria) e o brilho nunca estoura.
 
@@ -50,7 +50,7 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 | `=` / `-` | multiplica a tela (2, 4, 8 … até 4096 telas) / divide |
 | `A` | multiplicador automático: muda o número de telas a cada 8 batidas |
 | `E` | espelha as telas vizinhas do multiplicador (desligado: cópias iguais) |
-| `T` | rastros de ácido: cada quadro deixa um eco que cresce, gira e muda de cor (desligado → leve → forte) |
+| `T` | rastros: cada quadro deixa um eco que cresce, gira e muda de cor (desligado → leve → forte) |
 | `W` | derrete: a imagem inteira ondula mais forte |
 | `M` | próximo visual |
 | `C` | troca a paleta de cores |
@@ -92,13 +92,13 @@ Código por Bianca Melo, sob a [licença MIT](LICENSE). Imagens de domínio púb
 
 ## English
 
-Visia listens to whatever is playing on your computer and draws in real time: fractals, symmetry, black-light palettes and a psychedelic tarot with deities and creatures. It follows the beat, BPM, breaks and drops.
+Visia listens to whatever is playing on your computer and draws in real time: 23 visuals that follow the beat, BPM, breaks and drops.
 
 **Download:** grab the latest build from [Releases](https://github.com/bianca-c-paula/visia/releases/latest). **On a phone:** open [bianca-c-paula.github.io/visia](https://bianca-c-paula.github.io/visia/), tap to start and allow the microphone; swipe sideways to change visuals. No strobe, no white flash, no whole-screen beat pulse.
 
 - **Mac (macOS 13+):** install [BlackHole 2ch](https://existential.audio/blackhole/), unzip `Visia-mac.zip`, move Visia to Applications. The app is not notarized: on first launch go to **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/Visia.app`). Allow microphone access; it only reads BlackHole. While open, Visia creates a "Visia (som + visual)" output (your speakers + BlackHole) and restores your audio settings when it quits.
 - **Windows 10/11:** run `Visia-Setup-x.y.z.exe`. If SmartScreen warns, choose **More info → Run anyway**. System audio is captured directly, no driver needed.
 
-**Keys:** `1`–`0`, `[`, `]`, `Z`, `X`, `V`, `B`, `N`, `Y`, `U`, `I`, `O`, `L`, `J` visuals · `6` again flips the tarot card · `=`/`-` multiply/divide screens · `A` auto-multiply · `T` acid trails · `W` melt · `M` next · `C` colors · `K` symmetry · `P` performance mode (clean output + auto-VJ) · `G` glitch · `F` fullscreen · `Q` quit.
+**Keys:** `1`–`0`, `[`, `]`, `Z`, `X`, `V`, `B`, `N`, `Y`, `U`, `I`, `O`, `L`, `J` visuals · `6` again flips the tarot card · `=`/`-` multiply/divide screens · `A` auto-multiply · `T` trails · `W` melt · `M` next · `C` colors · `K` symmetry · `P` performance mode (clean output + auto-VJ) · `G` glitch · `F` fullscreen · `Q` quit.
 
 Code: MIT © Bianca Melo. Images: public domain / CC0, plus a few CC BY photos credited by author, see [CREDITS.md](CREDITS.md).
