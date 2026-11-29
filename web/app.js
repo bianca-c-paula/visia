@@ -3351,13 +3351,16 @@ const omMode = makePsy(`
     float ch = cos(uCh.x * PI * c.x) * cos(uCh.y * PI * c.y) - cos(uCh.y * PI * c.x) * cos(uCh.x * PI * c.y);
     ch += 0.55 * sin(r * (11.0 + uCh.x * 2.5) - uTravel * 0.7) * exp(-r * 1.1) * (0.5 + uBass * 1.2);
     float ach = abs(ch);
-    // no kick a areia salta e se espalha; depois assenta de novo nas linhas
-    float dens = exp(-ach * (10.0 - 6.0 * uBeat)) * 0.95 + 0.03 + uBass * 0.08 + uBeat * 0.08;
-    // grão assentado fica parado; grão solto dança
-    float tick = ach > 0.1 ? floor(uTime * 16.0) : 0.0;
+    // física da placa: a areia só fica onde a placa não vibra (as linhas), em montes
+    // estreitos. No kick ela salta pra fora da linha e volta a assentar em seguida
+    float w = 0.055 + 0.11 * uBeat + 0.03 * uBass;
+    float pile = exp(-(ach * ach) / (w * w));
+    float dens = pile * (0.95 - 0.35 * uBeat);
+    // grão assentado fica parado; só dança enquanto o kick sacode
+    float tick = uBeat > 0.25 ? floor(uTime * 20.0) : 0.0;
     float g1 = oh2(floor(uv * 560.0) + tick * 3.7);
     float g2 = oh2(floor(uv * 270.0) + 31.0 + tick * 1.3);
-    float grain = step(g1, dens) * (0.45 + 0.55 * oh2(floor(uv * 560.0) + 9.0)) + step(g2, dens * 0.55) * 0.5;
+    float grain = (step(g1, dens) * (0.45 + 0.55 * oh2(floor(uv * 560.0) + 9.0)) + step(g2, dens * 0.6) * 0.5) * (0.6 + 0.6 * pile);
     vec3 sandC = mix(vec3(1.0, 0.82, 0.55), uv3(0.55 + r * 0.25), 0.5);
     vec3 col = sandC * grain * (0.3 + uMid * 0.4 + uBeat * 0.15);
     // ecos do Om: o contorno se repete pra fora, desenhado em areia
