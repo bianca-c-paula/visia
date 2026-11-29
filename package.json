@@ -12,6 +12,9 @@
     "start": "electron .",
     "dist:win": "electron-builder --win nsis --x64 --publish never"
   },
+  "dependencies": {
+    "electron-updater": "6.3.9"
+  },
   "devDependencies": {
     "electron": "33.4.11",
     "electron-builder": "25.1.8"
@@ -42,6 +45,13 @@
       "shortcutName": "Visia",
       "artifactName": "Visia-Setup-${version}.exe"
     },
-    "asar": false
+    "asar": false,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "bianca-c-paula",
+        "repo": "visia"
+      }
+    ]
   }
 }

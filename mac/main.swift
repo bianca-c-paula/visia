@@ -287,12 +287,151 @@ final class DraggableWebView: WKWebView {
     }
 }
 
+// MARK: - Atualização (GitHub Releases)
+// Procura versão nova ao abrir, baixa em segundo plano e troca o app quando
+// a pessoa fecha o Visia (nunca interrompe uma projeção no meio).
+
+final class Updater {
+    static let repo = "bianca-c-paula/visia"
+    let log: (String) -> Void
+    private(set) var readyVersion: String?
+    private var readyApp: URL?
+    private var busy = false
+    var onReady: ((String) -> Void)?
+
+    init(log: @escaping (String) -> Void) { self.log = log }
+
+    static var current: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+    }
+
+    static func isNewer(_ a: String, than b: String) -> Bool {
+        let pa = a.split(separator: ".").map { Int($0) ?? 0 }
+        let pb = b.split(separator: ".").map { Int($0) ?? 0 }
+        for i in 0..<max(pa.count, pb.count) {
+            let x = i < pa.count ? pa[i] : 0, y = i < pb.count ? pb[i] : 0
+            if x != y { return x > y }
+        }
+        return false
+    }
+
+    /// o app está num lugar onde dá pra trocar? (não roda de dentro do zip/translocado)
+    var canInstall: Bool {
+        let path = Bundle.main.bundlePath
+        guard path.hasSuffix(".app"), !path.contains("/AppTranslocation/") else { return false }
+        let parent = (path as NSString).deletingLastPathComponent
+        return FileManager.default.isWritableFile(atPath: parent)
+    }
+
+    /// result: nil = já está na mais nova; senão, mensagem de erro ou versão baixada
+    func check(done: ((_ newVersion: String?, _ error: String?) -> Void)? = nil) {
+        if let v = readyVersion { done?(v, nil); return }
+        guard !busy else { return }
+        busy = true
+        var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
+        req.setValue("Visia-updater", forHTTPHeaderField: "User-Agent")
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.timeoutInterval = 20
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, err in
+            guard let self else { return }
+            let finish: (String?, String?) -> Void = { v, e in
+                DispatchQueue.main.async { self.busy = false; done?(v, e) }
+            }
+            guard let data, err == nil,
+                  let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tag = obj["tag_name"] as? String else {
+                self.log("update: sem resposta (\(err?.localizedDescription ?? "json"))")
+                return finish(nil, "Não consegui falar com o GitHub agora.")
+            }
+            let latest = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+            guard Self.isNewer(latest, than: Self.current) else {
+                self.log("update: \(Self.current) já é a mais nova")
+                return finish(nil, nil)
+            }
+            let assets = obj["assets"] as? [[String: Any]] ?? []
+            guard let zip = assets.first(where: { ($0["name"] as? String) == "Visia-mac.zip" }),
+                  let s = zip["browser_download_url"] as? String, let url = URL(string: s) else {
+                return finish(nil, "A versão \(latest) ainda não tem o download do Mac.")
+            }
+            guard self.canInstall else {
+                self.log("update: \(latest) disponível, mas o app não está em pasta gravável (\(Bundle.main.bundlePath))")
+                return finish(nil, "Tem a versão \(latest), mas mova o Visia pra pasta Aplicativos pra ele se atualizar sozinho.")
+            }
+            self.log("update: baixando \(latest)")
+            self.download(url, version: latest) { ok in
+                if ok {
+                    DispatchQueue.main.async { self.onReady?(latest) }
+                    finish(latest, nil)
+                } else {
+                    finish(nil, "O download da versão \(latest) falhou.")
+                }
+            }
+        }.resume()
+    }
+
+    private func download(_ url: URL, version: String, done: @escaping (Bool) -> Void) {
+        let fm = FileManager.default
+        let base = fm.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Visia/update")
+        try? fm.removeItem(at: base)
+        try? fm.createDirectory(at: base, withIntermediateDirectories: true)
+        URLSession.shared.downloadTask(with: url) { [weak self] tmp, resp, err in
+            guard let self else { return }
+            guard let tmp, err == nil, (resp as? HTTPURLResponse)?.statusCode == 200 else {
+                self.log("update: download falhou \(err?.localizedDescription ?? "")")
+                return done(false)
+            }
+            let zip = base.appendingPathComponent("Visia-mac.zip")
+            try? fm.moveItem(at: tmp, to: zip)
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            p.arguments = ["-x", "-k", zip.path, base.path]
+            do { try p.run(); p.waitUntilExit() } catch { return done(false) }
+            let app = base.appendingPathComponent("Visia.app")
+            let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
+            guard p.terminationStatus == 0,
+                  info?["CFBundleIdentifier"] as? String == Bundle.main.bundleIdentifier,
+                  info?["CFBundleShortVersionString"] as? String == version else {
+                self.log("update: zip inválido")
+                return done(false)
+            }
+            try? fm.removeItem(at: zip)
+            DispatchQueue.main.async {
+                self.readyApp = app
+                self.readyVersion = version
+                self.log("update: \(version) pronto, instala ao sair")
+            }
+            done(true)
+        }.resume()
+    }
+
+    /// chamado ao sair: um script espera o app fechar, troca o bundle e (opcional) reabre
+    func installIfReady(relaunch: Bool) {
+        guard let new = readyApp else { return }
+        readyApp = nil
+        let script = """
+        while kill -0 "$1" 2>/dev/null; do sleep 0.2; done
+        rm -rf "$3.old"
+        if mv "$3" "$3.old" && mv "$2" "$3"; then rm -rf "$3.old"; else [ -d "$3.old" ] && [ ! -d "$3" ] && mv "$3.old" "$3"; fi
+        xattr -dr com.apple.quarantine "$3" 2>/dev/null
+        [ "$4" = 1 ] && open "$3"
+        """
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", script, "sh", "\(getpid())", new.path, Bundle.main.bundlePath, relaunch ? "1" : "0"]
+        do { try p.run(); log("update: instalando \(readyVersion ?? "")") } catch { log("update: script falhou \(error)") }
+    }
+}
+
 // MARK: - App
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScriptMessageHandler {
     var window: NSWindow!
     var webView: WKWebView!
     var statusItem: NSStatusItem!
+    var updater: Updater!
+    var updateItem: NSMenuItem!
+    var relaunchAfterUpdate = false
     let logPath: String = {
         let dir = NSString(string: "~/Library/Logs").expandingTildeInPath
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -390,6 +529,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
         }
 
         setupStatusItem()
+
+        updater = Updater(log: { [weak self] in self?.log($0) })
+        updater.onReady = { [weak self] v in
+            self?.updateItem.title = "Reiniciar e atualizar pra \(v)"
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.updater.check() }
+    }
+
+    @objc func menuUpdate() {
+        if updater.readyVersion != nil {
+            relaunchAfterUpdate = true
+            NSApp.terminate(nil)
+            return
+        }
+        updateItem.title = "Procurando atualização…"
+        updater.check { [weak self] v, err in
+            guard let self else { return }
+            if v == nil { self.updateItem.title = "Procurar atualização" }
+            let a = NSAlert()
+            if let v {
+                a.messageText = "Visia \(v) baixado"
+                a.informativeText = "Reiniciar agora pra atualizar? Se preferir, ele atualiza quando você fechar o app."
+                a.addButton(withTitle: "Reiniciar agora")
+                a.addButton(withTitle: "Depois")
+                if a.runModal() == .alertFirstButtonReturn { self.relaunchAfterUpdate = true; NSApp.terminate(nil) }
+            } else {
+                a.messageText = err == nil ? "Você já tem a versão mais nova (\(Updater.current))" : "Atualização"
+                if let err { a.informativeText = err }
+                a.runModal()
+            }
+        }
     }
 
     // MARK: barra de menu
@@ -453,6 +623,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
         menu.addItem({ let i = NSMenuItem(title: "Trocar cores", action: #selector(menuCycleColors), keyEquivalent: ""); i.target = self; return i }())
         menu.addItem({ let i = NSMenuItem(title: "Glitch liga/desliga", action: #selector(menuToggleGlitch), keyEquivalent: ""); i.target = self; return i }())
         menu.addItem(.separator())
+        updateItem = NSMenuItem(title: "Procurar atualização", action: #selector(menuUpdate), keyEquivalent: "")
+        updateItem.target = self
+        menu.addItem(updateItem)
         menu.addItem(NSMenuItem(title: "Sair do Visia", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
     }
@@ -476,6 +649,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
     func applicationWillTerminate(_ notification: Notification) {
         InputSwitcher.restore()
         OutputSetup.restore()
+        updater?.installIfReady(relaunch: relaunchAfterUpdate)
     }
 }
 

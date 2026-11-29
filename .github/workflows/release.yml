@@ -35,7 +35,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: dist/Visia-Setup-*.exe
+          path: |
+            dist/Visia-Setup-*.exe
+            dist/Visia-Setup-*.exe.blockmap
+            dist/latest.yml
 
   release:
     needs: [mac, windows]
@@ -50,6 +53,8 @@ jobs:
           files: |
             out/mac/Visia-mac.zip
             out/windows/Visia-Setup-*.exe
+            out/windows/Visia-Setup-*.exe.blockmap
+            out/windows/latest.yml
           body: |
             **Mac:** baixe `Visia-mac.zip`, descompacte e arraste o Visia pra Aplicativos. Na 1ª vez: Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim. Precisa do BlackHole (veja o README).
             **Windows:** baixe `Visia-Setup-*.exe` e instale. Se o SmartScreen avisar: "Mais informações" → "Executar assim mesmo".

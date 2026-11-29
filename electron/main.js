@@ -1,6 +1,7 @@
 // Visia para Windows: janela Electron que carrega o mesmo visual (web/) e
 // captura o som do sistema (loopback), sem precisar instalar driver.
-const { app, BrowserWindow, session, desktopCapturer, protocol, net, ipcMain } = require("electron");
+const { app, BrowserWindow, session, desktopCapturer, protocol, net, ipcMain, Notification } = require("electron");
+const { autoUpdater } = require("electron-updater");
 const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
@@ -77,6 +78,24 @@ app.whenReady().then(() => {
   });
 
   createWindow();
+  setupUpdates();
 });
+
+// versão nova no GitHub: baixa em segundo plano e instala quando o app fecha
+// (nunca reinicia sozinho no meio de uma projeção)
+function setupUpdates() {
+  if (!app.isPackaged) return;
+  autoUpdater.logger = { info: (m) => log(`update: ${m}`), warn: (m) => log(`update: ${m}`), error: (m) => log(`update erro: ${m}`), debug() {} };
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on("update-downloaded", (info) => {
+    if (Notification.isSupported()) {
+      new Notification({ title: "Visia", body: `Versão ${info.version} baixada. Ela entra quando você fechar o Visia.` }).show();
+    }
+  });
+  const check = () => autoUpdater.checkForUpdates().catch((e) => log(`update erro: ${e.message}`));
+  setTimeout(check, 8000);
+  setInterval(check, 6 * 60 * 60 * 1000);
+}
 
 app.on("window-all-closed", () => app.quit());
