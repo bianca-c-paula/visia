@@ -58,7 +58,9 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 | `H` | esconde/mostra o painel de comandos |
 | `Q` | sair |
 
-**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · oráculo · totem · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om
+**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · oráculo · totem · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · mata
+
+**Mata** (tecla `Y`) usa as suas próprias fotos de floresta: ponha arquivos com nome começando em `mata-` na pasta de imagens (Mac: `~/Library/Application Support/Visia/images`). O app não traz nenhuma; sem fotos, ela fica fora do automático.
 
 ### Suas imagens no tarô
 

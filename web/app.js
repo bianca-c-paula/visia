@@ -270,29 +270,23 @@ const maestro = new ShaderPass({
       return c * ca + cross(k, c) * sa + k * dot(k, c) * (1.0 - ca);
     }
     // multiplicador: divide a tela em telas menores, todas iguais; a tecla E espelha as vizinhas
-    vec2 tileUV(vec2 uv){
-      if (uTiles.x * uTiles.y < 1.5) return uv;
-      vec2 g = uv * uTiles;
-      vec2 l = fract(g);
-      // tecla E: telas vizinhas espelhadas (as emendas somem e vira simetria)
-      if (uTileMirror > 0.5) {
-        vec2 id = floor(g);
-        if (mod(id.x, 2.0) > 0.5) l.x = 1.0 - l.x;
-        if (mod(id.y, 2.0) > 0.5) l.y = 1.0 - l.y;
-      }
+    // uma tela: do canto (0..1) pro quadro de origem, com o corte de proporção e o pulo
+    vec2 tileMap(vec2 l){
       float r = uTiles.y / uTiles.x;
       vec2 sc = r < 1.0 ? vec2(r, 1.0) : vec2(1.0, 1.0 / r);
       return 0.5 + (l - 0.5) * sc * (1.0 + uTilePop * 0.12);
     }
-    void main(){
+    vec2 gC;
+    // lê o quadro num ponto: respiro, zoom do kick, separação de cor e caleidoscópio
+    vec3 src(vec2 tv){
       vec2 asp = vec2(uRes.x / uRes.y, 1.0);
-      vec2 tv = tileUV(vUv);
       // respiro: a imagem inteira ondula devagar, como parede respirando
       vec2 wv = tv - 0.5;
       float wr = length(wv);
       tv = 0.5 + wv * (1.0 + uWarp * 0.025 * sin(wr * 9.0 - uT * 1.4));
       tv += uWarp * 0.009 * vec2(sin(wv.y * 9.0 + uT * 0.7) + sin(wv.x * 5.0 - uT * 0.5), cos(wv.x * 8.0 - uT * 0.6) + sin(wv.y * 6.0 + uT * 0.4));
       vec2 c = (tv - 0.5) * asp / uZoom;
+      gC = c;
       vec2 cuv = c / asp + 0.5;
       vec2 off = (cuv - 0.5) * uChroma;
       vec3 col = vec3(texture2D(tDiffuse, cuv + off).r, texture2D(tDiffuse, cuv).g, texture2D(tDiffuse, cuv - off).b);
@@ -306,6 +300,39 @@ const maestro = new ShaderPass({
         vec3 kal = texture2D(tDiffuse, clamp(k / asp + 0.5, 0.0, 1.0)).rgb;
         col = mix(col, kal, uSymMix);
       }
+      return col;
+    }
+    void main(){
+      vec3 col;
+      if (uTiles.x * uTiles.y < 1.5) {
+        col = src(vUv);
+      } else {
+        vec2 g = vUv * uTiles;
+        vec2 l = fract(g);
+        if (uTileMirror > 0.5) {
+          // tecla E: telas vizinhas espelhadas (as emendas somem e vira simetria)
+          vec2 id = floor(g);
+          if (mod(id.x, 2.0) > 0.5) l.x = 1.0 - l.x;
+          if (mod(id.y, 2.0) > 0.5) l.y = 1.0 - l.y;
+          col = src(tileMap(l));
+        } else {
+          // cópias iguais, com as bordas sobrepostas: o fim de uma tela se dissolve
+          // no começo da vizinha, sem linha de corte
+          const float m = 0.16;
+          vec2 u = l * (1.0 - m);
+          vec2 w = smoothstep(0.0, 1.0, clamp(u / m, 0.0, 1.0));
+          col = src(tileMap(u));
+          vec2 c0 = gC;
+          if (w.x < 0.999) col = mix(src(tileMap(u + vec2(1.0 - m, 0.0))), col, w.x);
+          if (w.y < 0.999) {
+            vec3 b = src(tileMap(u + vec2(0.0, 1.0 - m)));
+            if (w.x < 0.999) b = mix(src(tileMap(u + vec2(1.0 - m, 1.0 - m))), b, w.x);
+            col = mix(b, col, w.y);
+          }
+          gC = c0;
+        }
+      }
+      vec2 c = gC;
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       col = max(mix(vec3(l), col, uSat), 0.0) * uExpo;
       col = max(hueRot(col, uHueRot), 0.0);
@@ -2099,6 +2126,11 @@ function addImage(url) {
         (tarotPools.kalifull ||= []).push(tx);
         return;
       }
+      if (name.startsWith("mata-")) {
+        tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
+        (tarotPools.mata ||= []).push(tx);
+        return;
+      }
       // pintura colorida (Kalighat): aparece com as cores originais e tem preferência
       tx.userData.paint = name.startsWith("kg-") || /kalighat|lakshmi-2003-132|saraswati-2003-150/.test(name) ? 1 : 0;
       try {
@@ -2287,6 +2319,7 @@ const cardFace = new THREE.Mesh(
   new THREE.ShaderMaterial({
     uniforms: TU,
     transparent: true,
+    blending: THREE.AdditiveBlending,
     depthTest: false,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -2308,14 +2341,10 @@ const cardFace = new THREE.Mesh(
       float ln(float d, float w){ return smoothstep(w + 0.0025, w, abs(d)); }
       void main(){
         vec2 p = (vUv - 0.5) * vec2(0.58, 1.0);
-        float body = rbox(p, vec2(0.29, 0.5), 0.022);
-        if (body > 0.0) discard;
+        // sem carta: só o que tinha dentro (céu, astro, auréola, aura), solto sobre o fundo
         vec3 gold = uC2;
-        // papel escuro com treliça fina
-        vec3 col = mix(uC0 * 0.03, uC1 * 0.04, vUv.y);
-        vec2 PT = texK(uPaperTex, p * 4.0, uFlow * 0.3, uBeat, uFlow * 0.05);
-        col += mix(uC3, uC2, PT.y) * PT.x * 0.09;
-        float da = arch(p);
+        vec3 col = vec3(0.0);
+        float da = -1.0;
         vec2 C = vec2(0.0, 0.17);
         vec2 q = p - C;
         float r = length(q);
@@ -2376,8 +2405,8 @@ const cardFace = new THREE.Mesh(
             vec2 bc = q - 0.185 * vec2(cos(floor(ang / (PI / 4.0) + 0.5) * PI / 4.0 - uFlow * 0.3), sin(floor(ang / (PI / 4.0) + 0.5) * PI / 4.0 - uFlow * 0.3));
             float beads = ln(length(bc) - 0.01, 0.002);
             sky += gold * (ring + spokes + beads) * (0.5 + uMid);
-          } else if (uMotif < 2.5) {
-            // olho (providência) com íris que dilata
+          } else if (uMotif < -9.0) {
+            // olho no triângulo: desligado (a pedido)
             vec2 e = p - vec2(0.0, 0.29);
             float lid = mix(0.035, 0.002, uBlink);
             float yy = lid * (1.0 - pow(e.x / 0.075, 2.0));
@@ -2418,32 +2447,10 @@ const cardFace = new THREE.Mesh(
           float fr = length(fa);
           sky += uC3 * exp(-fr * 9.0) * (0.08 + uBeat * 0.25);
           sky += gold * exp(-abs(fr - uRing) * 90.0) * 0.6 * (1.0 - uRing / 0.4);
-          // colinas psicodélicas no chão
-          float hill = p.y + 0.24 + 0.02 * sin(p.x * 30.0 + uFlow * 0.5);
-          if (hill < 0.0) {
-            float st = fract(hill * 60.0 - uFlow * 0.3);
-            sky = mix(sky, mix(uC0 * 0.08, uC1 * 0.35, step(0.5, st)), 0.85);
-          }
           col = sky;
         }
-        // contorno do arco
-        col += gold * (ln(da, 0.0018) + ln(da - 0.01, 0.001) * 0.6) * (0.7 + uBeat * 1.6);
-        // molduras
-        float b0 = rbox(p, vec2(0.27, 0.48), 0.015);
-        col += gold * (ln(b0, 0.0018) + ln(b0 + 0.012, 0.0012) * 0.7) * (0.8 + uBeat * 1.2);
-        col += gold * ln(body + 0.004, 0.0015) * 0.5;
-        // painéis do numeral e do nome
-        col += gold * (ln(p.y - 0.395, 0.0012) + ln(p.y + 0.37, 0.0012)) * step(abs(p.x), 0.255);
-        // faixa ornamental entre as duas molduras: losangos correndo
-        float inBand = step(0.0, b0) * step(body, -0.006);
-        vec2 bd = vec2(abs(p.x) > 0.265 ? p.y : p.x, 0.0);
-        float dia = abs(fract(bd.x * 26.0 + uFlow * 0.05) - 0.5);
-        col += gold * smoothstep(0.2, 0.1, dia) * inBand * (0.35 + uBeat * 0.5);
-        // segunda linha do arco, por dentro
-        col += gold * ln(da + 0.018, 0.0009) * 0.5;
-        // ornamentos nos cantos
-        vec2 cc = abs(p) - vec2(0.235, 0.445);
-        col += gold * (ln(length(cc) - 0.016, 0.0015) + smoothstep(0.006, 0.004, length(cc)));
+        // some pras bordas, sem nenhum contorno
+        col *= smoothstep(1.0, 0.55, length(p / vec2(0.29, 0.5)));
         gl_FragColor = vec4(col, 1.0);
       }`,
   })
@@ -2524,6 +2531,8 @@ const topText = textPlane(CARD_W * 0.7, CARD_W * 0.7 / 8, 3);
 topText.mesh.position.y = CARD_H * 0.432;
 const botText = textPlane(CARD_W * 0.86, CARD_W * 0.86 / 8, 3);
 botText.mesh.position.y = -CARD_H * 0.418;
+// sem carta não tem placa de numeral nem de nome
+topText.mesh.visible = botText.mesh.visible = false;
 function drawText(T, str, color, size) {
   const g = T.cv.getContext("2d");
   g.clearRect(0, 0, 1024, 128);
@@ -3673,6 +3682,107 @@ const micMode = makePsy(`
     gl_FragColor = vec4(col, 1.0);
   }
 `);
+
+// mata: floresta em foto, derretendo. As fotos vêm da pasta de imagens da pessoa
+// (arquivos "mata-*"); o app não traz nenhuma. A imagem respira, fios de cor
+// escorrem de cima pra baixo com o som e uma mancha furta-cor passa a cada kick.
+const mtaMode = makePsy(`
+  uniform sampler2D uA; uniform sampler2D uB; uniform float uAspA; uniform float uAspB; uniform float uMix; uniform float uHas;
+  float fh(float x){ return fract(sin(x * 127.1) * 43758.5453); }
+  float fh2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float fn(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(fh2(i), fh2(i + vec2(1, 0)), f.x), mix(fh2(i + vec2(0, 1)), fh2(i + vec2(1, 1)), f.x), f.y);
+  }
+  // a foto cobre a tela inteira e passeia devagar no que sobra
+  vec2 cover(vec2 p, float asp){
+    float sa = uRes.x / uRes.y;
+    vec2 t;
+    if (asp < sa) {
+      float hgt = sa / asp;
+      t = vec2(p.x / sa + 0.5, p.y / hgt + 0.5 + (0.5 - 0.5 / hgt) * sin(uTime * 0.035) * 0.9);
+    } else {
+      float wid = asp;
+      t = vec2(p.x / wid + 0.5 + (0.5 - 0.5 * sa / wid) * sin(uTime * 0.03) * 0.9, p.y + 0.5);
+    }
+    return t;
+  }
+  // fios escorrendo: cada coluna tem uma gota que desce, puxando a cor de onde saiu
+  vec2 drip(vec2 t, float cols, float seed){
+    float cx = floor(t.x * cols);
+    float h = fh(cx + seed), h2 = fh(cx * 1.7 + seed + 3.0);
+    if (h2 < 0.45) return vec2(t.y, 0.0);
+    float head = 1.15 - fract(h * 9.0 + uTravel * 0.006 * (0.4 + h)) * 1.5;
+    float len = (0.12 + 0.5 * fft(h * 0.6 + 0.02)) * (0.5 + uBass * 0.9);
+    float k = (head - t.y) / len;
+    if (k < 0.0 || k > 1.0) return vec2(t.y, 0.0);
+    return vec2(head, (1.0 - k) * (1.0 - k));
+  }
+  vec3 look(sampler2D img, float asp, vec2 p){
+    vec2 t = cover(p, asp);
+    vec3 c = texture2D(img, clamp(t, 0.0, 1.0)).rgb;
+    vec2 d1 = drip(t, 110.0, 1.0);
+    vec2 d2 = drip(t, 420.0, 7.0);
+    c = mix(c, texture2D(img, clamp(vec2(t.x, d1.x), 0.0, 1.0)).rgb, d1.y * 0.7);
+    c = mix(c, texture2D(img, clamp(vec2(t.x, d2.x), 0.0, 1.0)).rgb * 1.1, d2.y * 0.6);
+    return c;
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    float r = length(uv);
+    if (uHas < 0.5) {
+      // sem fotos: só uma névoa verde, pra não ficar tela preta
+      float f = fn(uv * 2.0 + uTime * 0.05) * fn(uv * 5.0 - uTime * 0.04);
+      gl_FragColor = vec4(vec3(0.02, 0.2, 0.08) * f * (0.6 + uBass), 1.0);
+      return;
+    }
+    // a imagem respira com o grave e ondula de leve, como vista através de calor
+    vec2 p = uv / (1.04 + 0.03 * sin(uTime * 0.07) + uBass * 0.03);
+    p += 0.003 * vec2(fn(uv * 3.0 + uTime * 0.15) - 0.5, fn(uv * 3.0 - uTime * 0.13 + 7.0) - 0.5) * (1.0 + uMid * 3.0);
+    vec3 a = look(uA, uAspA, p);
+    vec3 col = a;
+    if (uMix < 0.999) {
+      // troca de foto: a nova escorre por cima da antiga, coluna por coluna
+      vec3 b = look(uB, uAspB, p);
+      float hc = fh(floor(vUv.x * 160.0) + 5.0);
+      col = mix(b, a, smoothstep(0.0, 0.12, vUv.y - (1.25 - uMix * 1.6 + hc * 0.3)));
+    }
+    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+    // mancha furta-cor: vaga devagar pela imagem, e uma onda dela sai do centro no kick
+    float n = fn(uv * 2.2 + vec2(uTime * 0.04, -uTime * 0.03)) * 0.6 + fn(uv * 5.5 - uTime * 0.05) * 0.4;
+    float wave = exp(-abs(r - uRipple * 0.07) * 6.0) * uRippleA;
+    float m = smoothstep(0.52, 0.8, n + wave * 0.45 + uMid * 0.15);
+    vec3 irid = uv3(lum * 0.6 + n * 0.7 + uTime * 0.01) * (0.25 + lum * 1.25);
+    col = clamp(mix(col, irid, m * 0.45), 0.0, 1.0);
+    // o musgo acende com os agudos
+    float moss = smoothstep(0.05, 0.3, col.g - max(col.r, col.b));
+    col += col * moss * uHigh * 0.9;
+    // contraste e cor cheia, sem lavar
+    col = mix(vec3(dot(col, vec3(0.299, 0.587, 0.114))), col, 1.25);
+    col = col * col * (3.0 - 2.0 * col) * (0.95 + uBeat * 0.1);
+    col *= 1.0 - 0.3 * r * r;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(mtaMode.u, { uA: { value: null }, uB: { value: null }, uAspA: { value: 0.8 }, uAspB: { value: 0.8 }, uMix: { value: 1 }, uHas: { value: 0 } });
+const mtaSt = { picked: -99, last: null };
+function mtaPick() {
+  const all = tarotPools.mata || [];
+  if (!all.length) return;
+  let tx;
+  do tx = all[(Math.random() * all.length) | 0];
+  while (tx === mtaSt.last && all.length > 1);
+  const u = mtaMode.u;
+  // a que estava na tela vira a "antiga" e a nova escorre por cima
+  u.uB.value = u.uA.value || tx;
+  u.uAspB.value = u.uA.value ? u.uAspA.value : tx.userData.aspect;
+  u.uA.value = tx;
+  u.uAspA.value = tx.userData.aspect;
+  u.uMix.value = mtaSt.last ? 0 : 1;
+  u.uHas.value = 1;
+  mtaSt.last = tx;
+  mtaSt.picked = mus.beats;
+}
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -3946,6 +4056,7 @@ const MODES = [
   { name: "mahal", group: mahMode.group, after: false, bloomStrength: 0.22, sym: false, calm: true },
   { name: "kali", group: kalMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
   { name: "om", group: omMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
+  { name: "mata", group: mtaMode.group, after: false, bloomStrength: 0.12, sym: false, calm: true },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group]) {
@@ -4002,7 +4113,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -4074,7 +4185,7 @@ const saveAuto = () => {
   } catch {}
 };
 // desmarcado = fora da rotação (o que não está na lista conta como dentro)
-const modeAllowed = (m) => autoCfg.modes[m.name] !== false;
+const modeAllowed = (m) => autoCfg.modes[m.name] !== false && !(m.group === mtaMode.group && !(tarotPools.mata || []).length);
 const palAllowed = (p) => autoCfg.pals[p.name] !== false;
 // os últimos visuais mostrados não voltam logo: a sequência não se repete
 const recentModes = [];
@@ -4199,7 +4310,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   mu.uTilePop.value *= 0.9;
   mu.uT.value = t;
   // respiro acompanha os médios; giro de cor oscila devagar e dá a volta inteira depois do drop
-  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group;
+  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || MODES[mode].group === mtaMode.group;
   const warpT = (figMode ? 0.12 : 0.3 + mid * 0.5) + warpBoost * 0.9;
   mu.uWarp.value += (warpT - mu.uWarp.value) * 0.05;
   const sinceDrop = t - mus.dropT;
@@ -4504,9 +4615,9 @@ function animate() {
     const D = tDance;
     if (beat) {
       D.side = -D.side;
-      D.tx = D.side * (0.09 + bass * 0.09);
-      D.trz = D.side * (0.022 + bass * 0.025);
-      D.vy += 0.045 + bass * 0.06;
+      D.tx = D.side * (0.03 + bass * 0.03);
+      D.trz = D.side * (0.008 + bass * 0.01);
+      D.vy += 0.012 + bass * 0.015;
       if (mus.beats % 4 === 0) D.vrx += (Math.random() < 0.5 ? -1 : 1) * 0.02;
     }
     if (mus.state === "drop" && t - mus.dropT < 0.02) D.spin = 1;
@@ -4530,10 +4641,10 @@ function animate() {
     }
     card.position.set(D.x + Math.sin(t * 0.21) * 0.08, D.y + Math.sin(t * 0.6) * 0.06, 0);
     card.rotation.set(D.rx + Math.sin(t * 0.37) * 0.04, Math.sin(t * 0.29) * 0.1 + flipA + spinA + mid * D.side * 0.08, D.rz);
-    const cs = (Math.min(1, (innerHeight / innerWidth) * 1.6) * 1.2) * (1 + D.s + tarotPop * tarotPop * (0.05 + bass * 0.025) + bass * bass * 0.015);
+    const cs = (Math.min(1, (innerHeight / innerWidth) * 1.6) * 1.5) * (1 + D.s + tarotPop * tarotPop * 0.012 + TU.uBass.value * 0.02);
     card.scale.set(cs, cs, cs);
     fig.u.uGlow.value = tarotPop;
-    const breathe = 1 + Math.sin(t * 1.3) * 0.012 + bass * 0.03 + tarotPop * tarotPop * 0.08;
+    const breathe = 1 + Math.sin(t * 1.3) * 0.012 + TU.uBass.value * 0.025 + tarotPop * tarotPop * 0.02;
     fig.mesh.rotation.z = (fig.flip ? Math.PI : 0) - D.rz * 0.8 + Math.sin(t * 1.7) * 0.02 * (0.3 + mid);
     fig.mesh.position.y = -CARD_H * 0.07 + Math.sin(t * 0.9) * 0.03;
     fig.mesh.scale.y = Math.abs(fig.mesh.scale.y) * 0 + (fig.mesh.scale.x / (fig.u.uTex.value ? fig.u.uTex.value.userData.aspect : 0.7)) * breathe;
@@ -4710,6 +4821,13 @@ function animate() {
       } else {
         u.uFigIn.value = Math.min(1, u.uFigIn.value + 0.03);
       }
+    }
+    if (pm === mtaMode) {
+      if (u.uHas.value < 0.5) mtaPick();
+      // outra foto a cada 32 batidas, e no drop
+      const drop = mus.state === "drop" && t - mus.dropT < 0.02;
+      if (u.uMix.value >= 1 && (drop || (beat && mus.beats - mtaSt.picked >= 32))) mtaPick();
+      u.uMix.value = Math.min(1, u.uMix.value + 0.006);
     }
     if (pm === croMode) {
       // grave, kick e tamanho de cada gota chegam amortecidos: metal pesado não treme
@@ -4939,7 +5057,7 @@ function animate() {
       chip("E", "espelhar telas", tileMirror) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;
