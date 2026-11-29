@@ -3064,32 +3064,19 @@ const oraMode = makePsy(`
     vec2 B = toScr(uBaseP) - vec2(0.0, 0.05);
     float bxL = toScr(vec2(uBoxX.x, 0.5)).x - 0.03;
     float bxR = toScr(vec2(uBoxX.y, 0.5)).x + 0.03;
-    // fundo: colagem gráfica moderna, recomposta a cada 4 batidas.
-    // Degradês suaves, formas chapadas de borda dura, grade fina. Sem grão nem retícula.
-    float lay = floor(uBeatN / 4.0);
-    vec3 col = vec3(0.0);
-    // dois degradês largos (aura), bem baixos
-    vec2 b1 = vec2(ohf(lay) - 0.5, ohf(lay + 3.0) - 0.5) * vec2(1.6, 0.8);
-    vec2 b2 = vec2(ohf(lay + 7.0) - 0.5, ohf(lay + 9.0) - 0.5) * vec2(1.6, 0.8);
-    col += uv3(0.05 + ohf(lay + 1.0) * 0.3) * exp(-dot(uv - b1, uv - b1) * 3.5) * 0.22;
-    col += uv3(0.55 + ohf(lay + 2.0) * 0.3) * exp(-dot(uv - b2, uv - b2) * 4.5) * 0.18;
-    // grade fina
-    vec2 gq = abs(fract(uv * 6.0) - 0.5);
-    col += vec3(0.07) * step(0.494, max(gq.x, gq.y));
-    // três formas chapadas: barra, círculo vazado e faixa listrada
-    float side = ohf(lay + 4.0) > 0.5 ? 1.0 : -1.0;
-    vec2 bq = uv - vec2(side * (0.55 + ohf(lay + 5.0) * 0.2), (ohf(lay + 6.0) - 0.5) * 0.5);
-    col = mix(col, uv3(0.1 + ohf(lay) * 0.4) * 0.5, step(abs(bq.x), 0.07) * step(abs(bq.y), 0.34));
-    vec2 cq = uv - vec2(-side * (0.5 + ohf(lay + 8.0) * 0.25), (ohf(lay + 10.0) - 0.5) * 0.4);
-    float cr = length(cq);
-    float R2 = 0.2 + ohf(lay + 11.0) * 0.1;
-    col = mix(col, uv3(0.6 + ohf(lay + 2.0) * 0.3) * (0.55 + uBeat * 0.3), step(abs(cr - R2), 0.012));
-    col = mix(col, vec3(0.9), step(cr, 0.012));
-    vec2 sq2 = uv - vec2(-side * 0.62, -0.33 * side);
-    float stripes = step(abs(sq2.x), 0.2) * step(abs(sq2.y), 0.05) * step(0.5, fract((sq2.x + sq2.y) * 22.0 - uTime * 0.3));
-    col = mix(col, vec3(0.85), stripes);
+    // fundo: seda líquida escura e furta-cor. Sem formas geométricas: só um fluido
+    // lento com filamentos de brilho, que se move com o grave.
+    vec2 lw = uv * 1.5;
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      lw += 0.45 * vec2(sin(lw.y * 1.7 + uTime * 0.15 + fi * 1.3), cos(lw.x * 1.5 - uTime * 0.12 + fi * 2.1)) * (1.0 + uBass * 0.25);
+    }
+    float lf = sin(lw.x * 2.0) + sin(lw.y * 2.0);
+    float ridge = pow(1.0 - abs(sin(lf * 1.5)), 7.0);
+    vec3 col = uv3(lf * 0.07 + uTime * 0.008) * (0.05 + ridge * 0.34 * (0.6 + uBass * 0.8));
+    col += vec3(1.0) * pow(ridge, 5.0) * 0.1;
     // abre espaço escuro atrás da figura, pra ela continuar sendo o foco
-    col *= smoothstep(0.18, 0.75, length((uv - vec2(0.0, 0.02)) * vec2(1.2, 0.75)));
+    col *= smoothstep(0.15, 0.8, length((uv - vec2(0.0, 0.02)) * vec2(1.15, 0.75)));
     // onde o scanner acabou de passar, a imagem escorre
     vec2 fp = p;
     float cx = floor(p.x * 170.0);
@@ -3228,7 +3215,9 @@ Object.assign(oraMode.u, {
 const ORA_FIGS = "buddha-seated buddha shiva vishnu tara devi parvati durga kali hanuman surya ganesha krishna yakshi ganga".split(" ");
 const oraSt = { scan: 0, armT: 0.3, flipUntil: -1, picked: -99, last: null };
 function oraPick() {
-  const all = ORA_FIGS.flatMap((k) => tarotPools[k] || []);
+  // só figuras com recorte limpo (senão aparece o retângulo da foto)
+  let all = ORA_FIGS.flatMap((k) => tarotPools[k] || []).filter((tx) => tx.userData.cut);
+  if (!all.length) all = ORA_FIGS.flatMap((k) => tarotPools[k] || []);
   if (!all.length) return false;
   let tx;
   do tx = preferPaint(all);
