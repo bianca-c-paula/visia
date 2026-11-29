@@ -3491,171 +3491,147 @@ const ankMode = makePsy(`
 
 ankMode.u.uUnity = { value: 0 };
 
-// teia (dark): quase tudo preto. Uma teia enorme que treme com o grave; impulsos
-// correm pelos fios como nervos e, no centro, uma criatura de espinhos respira.
+// teia (dark): quase tudo preto. Fios retos tensionados entre nós, em três
+// profundidades que vêm na nossa direção. Cada fio é uma corda: o kick dedilha,
+// ela vibra e para. Impulsos correm de nó em nó.
 const teiMode = makePsy(`
-  float th(float x){ return fract(sin(x * 127.1) * 43758.5453); }
-  float th2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  vec2 th2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
   float tn(vec2 p){
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(th2(i), th2(i + vec2(1, 0)), f.x), mix(th2(i + vec2(0, 1)), th2(i + vec2(1, 1)), f.x), f.y);
+    return mix(mix(th2(i).x, th2(i + vec2(1, 0)).x, f.x), mix(th2(i + vec2(0, 1)).x, th2(i + vec2(1, 1)).x, f.x), f.y);
   }
-  // uma teia: raios irregulares e voltas que cedem entre um raio e outro
-  vec3 web(vec2 p, float N, float seed, float gain){
-    float r = length(p), a = atan(p.y, p.x);
-    // o fio treme: o grave sacode, o kick manda uma onda do centro pra fora
-    r += 0.006 * uBass * sin(a * 7.0 + uTime * 9.0) * r;
-    r += uRippleA * 0.012 * sin((r - uRipple * 0.07) * 60.0) * exp(-abs(r - uRipple * 0.07) * 8.0);
-    float af = a / (2.0 * PI) * N + seed;
-    float si = floor(af), sf = fract(af) - 0.5;
-    float hs = th(si + seed * 7.0);
-    float px = 1.5 / uRes.y;
-    float dS = abs(sf) * (2.0 * PI / N) * r;
-    float spoke = smoothstep(px * 1.6, 0.0, dS);
-    float rr = r * (1.0 + 0.55 * (0.25 - sf * sf));
-    float q = log(max(rr, 0.02)) * 6.5 + hs * 0.25;
-    float ri = floor(q + 0.5);
-    float dR = abs(fract(q + 0.5) - 0.5) / 6.5 * rr;
-    float ring = smoothstep(px * 1.3, 0.0, dR) * step(0.06, r);
-    // gotas de orvalho nas voltas, piscando com os agudos
-    float bead = ring * pow(max(0.0, sin(sf * 44.0 + ri * 2.0)), 20.0);
-    // impulsos nervosos correndo pelos raios
-    float pp = fract(uTravel * 0.05 * (0.5 + hs) + hs * 3.0) * 1.5;
-    float nerve = exp(-abs(r - pp) * 26.0) * smoothstep(px * 5.0, 0.0, dS);
-    // cada volta acende com uma faixa do som
-    float band = fft(fract(ri * 0.137 + seed) * 0.6 + 0.02);
-    vec3 c = vec3(0.32, 0.38, 0.34) * (spoke + ring) * 0.09;
-    c += uv3(0.3 + ri * 0.05) * ring * band * band * 1.3;
-    c += vec3(0.9, 1.0, 0.95) * bead * (0.04 + uHigh * 1.4);
-    c += mix(vec3(0.6, 1.0, 0.2), uv3(0.15 + hs * 0.2), 0.5) * nerve * 1.7;
-    c += vec3(1.0, 0.12, 0.08) * (spoke + ring) * exp(-abs(r - uRipple * 0.07) * 10.0) * uRippleA * 1.2;
-    return c * gain;
+  vec2 node(vec2 c, float seed){
+    vec2 h = th2(c + seed);
+    return c + 0.5 + 0.38 * vec2(sin(uTime * 0.25 * (0.5 + h.x) + h.y * 6.28), cos(uTime * 0.22 * (0.5 + h.y) + h.x * 6.28));
+  }
+  // um fio entre dois nós: .x = luz da linha, .y = impulso, .z = quanto está vibrando
+  vec3 strand(vec2 p, vec2 a, vec2 b, float hs, float px){
+    vec2 ba = b - a, pa = p - a;
+    float L = length(ba);
+    float h = clamp(dot(pa, ba) / (L * L), 0.0, 1.0);
+    vec2 nrm = vec2(-ba.y, ba.x) / L;
+    // corda dedilhada: o meio se desloca, as pontas ficam presas
+    float amp = (uBeat * 0.09 + uBass * 0.025) * (0.4 + hs) * L;
+    float d = abs(dot(pa, nrm) - sin(PI * h) * amp * sin(uTime * (30.0 + hs * 30.0) + hs * 40.0));
+    d = max(d, length(pa - ba * h) * step(1.0, abs(h * 2.0 - 1.0)));
+    float line = smoothstep(px * 1.4, 0.0, d) + exp(-d / (px * 5.0)) * 0.25;
+    float pulse = exp(-abs(h - fract(uTravel * 0.04 * (0.6 + hs) + hs * 7.0)) * 14.0) * exp(-d / (px * 4.0));
+    return vec3(line, pulse, amp / max(L, 0.01));
+  }
+  vec3 layer(vec2 p, float seed, float px){
+    vec2 id = floor(p);
+    vec3 col = vec3(0.0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      vec2 c = id + vec2(float(x), float(y));
+      vec2 a = node(c, seed);
+      vec2 hh = th2(c + seed + 3.3);
+      // o nó acende com uma faixa do som
+      float nd = length(p - a);
+      float amp = fft(hh.x * 0.6 + 0.02);
+      col += mix(vec3(0.75, 0.85, 0.8), uv3(0.2 + hh.y * 0.4), 0.6) * exp(-nd / (px * 3.0)) * (0.25 + amp * 1.8);
+      for (int k = 0; k < 3; k++) {
+        vec2 o = k == 0 ? vec2(1.0, 0.0) : (k == 1 ? vec2(0.0, 1.0) : vec2(1.0, hh.x > 0.5 ? 1.0 : -1.0));
+        float hs = th2(c * 1.7 + float(k) * 5.1 + seed).x;
+        if (hs < 0.22) continue;
+        vec3 st = strand(p, a, node(c + o, seed), hs, px);
+        col += vec3(0.3, 0.36, 0.34) * st.x * 0.22;
+        // vibrando, o fio fica em brasa
+        col += mix(vec3(1.0, 0.1, 0.06), uv3(0.05), 0.3) * st.x * min(1.0, st.z * 14.0) * 0.9;
+        col += mix(vec3(0.55, 1.0, 0.2), uv3(0.3 + hs * 0.3), 0.45) * st.y * 1.5;
+      }
+    }
+    return col;
   }
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-    float r = length(uv), a = atan(uv.y, uv.x);
-    // névoa escura que se mexe devagar
+    float r = length(uv);
     float fog = tn(uv * 2.2 + vec2(uTime * 0.04, -uTime * 0.03)) * tn(uv * 5.0 - uTime * 0.05);
-    vec3 col = mix(vec3(0.05, 0.0, 0.07), uv3(0.6) * 0.12, 0.4) * fog * (0.5 + uBass * 0.9);
-    // teia do fundo, maior e fora de foco, e a teia principal
-    col += web(rot(0.4 + uSpin * 0.01) * (uv * 0.55 + vec2(0.25, -0.1)), 11.0, 3.0, 0.35);
-    col += web(rot(sin(uTime * 0.11) * 0.06) * uv, 17.0, 0.0, 1.0);
-    // a criatura: espinhos que crescem com o grave, preta, contorno em brasa
-    float spin = uSpin * 0.05;
-    float sp = pow(0.5 + 0.5 * cos(a * 9.0 + spin), 7.0) + 0.5 * pow(0.5 + 0.5 * cos(a * 5.0 - spin * 1.7 + 1.0), 12.0);
-    float rad = 0.07 + sp * (0.1 + uBass * 0.12 + uBeat * 0.04);
-    float d = r - rad;
-    col *= smoothstep(-0.004, 0.012, d);
-    col += vec3(1.0, 0.1, 0.06) * exp(-abs(d) * 90.0) * (0.5 + uBeat * 0.9);
-    col += vec3(1.0, 0.1, 0.06) * exp(-max(d, 0.0) * 9.0) * 0.1 * (0.4 + uBass);
-    // dois olhos em fenda, que abrem no kick
-    vec2 e = vec2(abs(uv.x) - 0.024, uv.y - 0.004);
-    float eye = length(e / vec2(0.009, 0.004 + 0.015 * uBeat)) - 1.0;
-    col += mix(vec3(1.0, 0.15, 0.05), vec3(0.7, 1.0, 0.2), uBeat) * smoothstep(0.3, -0.3, eye) * (0.5 + uBeat);
-    col *= 1.0 - 0.45 * r * r;
+    vec3 col = mix(vec3(0.04, 0.0, 0.06), uv3(0.6) * 0.1, 0.4) * fog * (0.4 + uBass * 0.8);
+    // três redes vindo de longe: nascem pequenas no escuro e passam por nós
+    for (int i = 0; i < 3; i++) {
+      float z = fract(uTravel * 0.006 + float(i) / 3.0);
+      float sc = 7.5 * exp(-z * 2.3);
+      float al = smoothstep(0.0, 0.25, z) * smoothstep(1.0, 0.8, z);
+      vec2 p = rot(float(i) * 1.3 + uSpin * 0.012) * uv * sc;
+      col += layer(p, float(i) * 17.0, sc * 1.4 / uRes.y) * al * (0.35 + 0.65 * z);
+    }
+    col *= 1.0 - 0.55 * r * r;
     col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.3);
     gl_FragColor = vec4(col, 1.0);
   }
 `);
 
-// micélio (forest): floresta à noite. Troncos em silhueta contra a névoa, cogumelos
-// que brilham cada um com uma faixa do som, a rede de micélio acendendo pelo chão
-// e vagalumes nos agudos.
+// mata (forest): travessia por uma floresta de troncos na névoa, à noite.
+// Anéis de luz sobem pelos troncos, cada árvore numa faixa do som; do pé de cada
+// uma saem ondas pelo chão, como a rede de raízes conversando.
 const micMode = makePsy(`
-  float mh(float x){ return fract(sin(x * 127.1) * 43758.5453); }
   vec2 mh2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
-  float mn(vec2 p){
-    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mh2(i).x, mh2(i + vec2(1, 0)).x, f.x), mix(mh2(i + vec2(0, 1)).x, mh2(i + vec2(1, 1)).x, f.x), f.y);
+  float gT; vec2 gH; float gY;
+  float map(vec3 p){
+    vec2 c = floor(p.xz / 2.2);
+    vec2 q = mod(p.xz, 2.2) - 1.1;
+    vec2 h = mh2(c);
+    q -= (h - 0.5) * 0.55;
+    q.x += 0.13 * sin(p.y * 1.3 + h.x * 6.28);
+    q.y += 0.13 * cos(p.y * 1.1 + h.y * 6.28);
+    float rad = 0.1 + 0.13 * h.x + 0.3 * exp(-(p.y + 1.0) * 2.6);
+    // casca: sulcos ao longo do tronco
+    rad += 0.012 * sin(atan(q.y, q.x) * (7.0 + h.y * 6.0) + p.y * 0.8);
+    gT = length(q) - rad; gH = h;
+    gY = p.y + 1.0 + 0.04 * sin(p.x * 2.7) * sin(p.z * 3.1);
+    return min(gT, gY);
   }
-  // distância até a borda da célula (os fios do micélio)
-  vec2 vor(vec2 g){
-    vec2 gi = floor(g), gf = fract(g);
-    float d1 = 9.0, d2 = 9.0, id = 0.0;
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      vec2 o = vec2(float(x), float(y));
-      vec2 rr = o + mh2(gi + o) - gf;
-      float d = dot(rr, rr);
-      if (d < d1) { d2 = d1; d1 = d; id = mh2(gi + o + 3.0).x; } else if (d < d2) d2 = d;
-    }
-    return vec2(sqrt(d2) - sqrt(d1), id);
+  // anel de luz que sobe pelo tronco
+  float ring(float y, vec2 h){
+    return pow(max(0.0, sin(y * (2.5 + 3.0 * h.x) + h.y * 6.28 - uTravel * 0.12 * (0.6 + h.y))), 14.0) * (0.25 + 2.2 * fft(h.x * 0.55 + 0.02));
   }
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-    float hz = -0.1;
-    // névoa da mata, com uma luz fria entre as árvores
-    float fog = mn(uv * vec2(1.5, 3.0) + vec2(uTime * 0.03, 0.0)) * 0.6 + mn(uv * 4.0 - vec2(uTime * 0.02, uTime * 0.01)) * 0.4;
-    vec3 col = mix(vec3(0.0, 0.04, 0.035), uv3(0.45) * 0.3, fog * fog * 0.7) * (0.2 + fog * 0.6 + uBass * 0.25) * smoothstep(-0.2, 0.5, uv.y + fog * 0.3);
-    col += uv3(0.4) * exp(-length((uv - vec2(0.0, 0.22)) * vec2(0.8, 1.6)) * 2.6) * (0.16 + uBass * 0.22);
-    // troncos retorcidos, em três distâncias
-    for (int i = 0; i < 15; i++) {
-      float fi = float(i);
-      float depth = mod(fi, 3.0);
-      float cx = (mh(fi + 2.0) - 0.5) * 2.1;
-      float w = 0.018 + 0.03 * depth + 0.02 * mh(fi + 9.0);
-      float x = uv.x - cx - (0.03 + 0.02 * depth) * sin(uv.y * (3.0 + mh(fi) * 3.0) + fi * 2.0) - 0.004 * sin(uTime * 0.6 + fi) * (uv.y + 0.5);
-      float base = hz - 0.03 - 0.07 * depth;
-      float flare = 0.03 * depth * exp(-(uv.y - base) * 14.0);
-      float m = smoothstep(w + flare, w + flare - 0.006, abs(x)) * step(base, uv.y);
-      col = mix(col, vec3(0.0, 0.012, 0.01) * (1.0 + depth), m * (0.75 + 0.1 * depth));
+    vec3 ro = vec3(0.0, -0.3, uTravel * 0.045);
+    vec3 rd = normalize(vec3(uv, 1.25));
+    rd.yz = rot(0.08) * rd.yz;
+    rd.xz = rot(sin(uTime * 0.11) * 0.22) * rd.xz;
+    vec3 fogC = mix(vec3(0.0, 0.05, 0.04), uv3(0.45), 0.5) * (0.1 + uBass * 0.08);
+    float t = 0.05;
+    vec3 glow = vec3(0.0);
+    bool hit = false;
+    for (int i = 0; i < 60; i++) {
+      vec3 p = ro + rd * t;
+      float d = map(p);
+      // a luz dos anéis vaza pra névoa em volta
+      glow += uv3(0.15 + gH.y * 0.7) * ring(p.y, gH) * 0.006 / (0.02 + gT * gT * 6.0) * exp(-t * 0.12);
+      if (d < 0.004) { hit = true; break; }
+      t += d * 0.75;
+      if (t > 24.0) break;
     }
-    // o chão: rede de micélio em perspectiva, acendendo com o som
-    if (uv.y < hz) {
-      float dz = 1.0 / (hz - uv.y);
-      vec2 g = vec2(uv.x * dz, dz + uTravel * 0.012) * 1.4;
-      vec2 v1 = vor(g);
-      vec2 v2 = vor(g * 2.3 + 5.0);
-      float fade = exp(-dz * 0.085);
-      float wd = 0.012 + 0.003 * dz;
-      float l1 = smoothstep(wd, 0.0, v1.x), l2 = smoothstep(wd * 1.4, 0.0, v2.x) * 0.45;
-      // pulsos correndo pela rede, e a onda do kick saindo da frente pro fundo
-      float pulse = 0.5 + 0.5 * sin(v1.y * 40.0 + dz * 1.5 - uTravel * 0.25);
-      float wave = exp(-abs(dz - 1.5 - uRipple * 0.9) * 0.9) * uRippleA;
-      vec3 mc = mix(uv3(0.35 + v1.y * 0.25), vec3(0.6, 1.0, 0.85), 0.35);
-      vec3 floorC = vec3(0.0, 0.02, 0.015) + mc * (l1 + l2) * (0.03 + pow(pulse, 4.0) * 0.6 * (0.4 + uMid * 1.4) + fft(v1.y * 0.5 + 0.02) * 0.9 + wave * 1.5);
-      col = mix(col, floorC, smoothstep(hz, hz - 0.02, uv.y)) * mix(1.0, fade + 0.05, smoothstep(hz, hz - 0.02, uv.y));
+    vec3 col = fogC;
+    if (hit) {
+      vec3 p = ro + rd * t;
+      map(p);
+      float dT = gT, dY = gY; vec2 h = gH;
+      vec2 e = vec2(0.004, 0.0);
+      vec3 n = normalize(vec3(map(p + e.xyy) - map(p - e.xyy), map(p + e.yxy) - map(p - e.yxy), map(p + e.yyx) - map(p - e.yyx)));
+      float rim = pow(1.0 - max(0.0, dot(n, -rd)), 3.0);
+      vec3 gc = uv3(0.15 + h.y * 0.7);
+      if (dT < dY) {
+        // tronco: quase preto, contorno pela névoa, e o anel aceso
+        col = vec3(0.004, 0.008, 0.007) + fogC * rim * 2.2 + gc * ring(p.y, h) * 1.3;
+      } else {
+        // chão: ondas saindo do pé de cada árvore; no kick, uma onda vem de longe até nós
+        float wv = pow(max(0.0, sin(dT * 16.0 - uTravel * 0.35)), 10.0) * exp(-dT * 1.6);
+        float kick = exp(-abs(t - 18.0 + uRipple * 1.4) * 1.2) * uRippleA;
+        col = vec3(0.003, 0.008, 0.006) + gc * wv * (0.25 + uMid * 0.9 + fft(h.x * 0.55 + 0.02)) + uv3(0.3) * kick * 0.35 + fogC * rim * 0.6;
+      }
+      col = mix(col, fogC, 1.0 - exp(-t * 0.14));
     }
-    // cogumelos: do fundo pra frente, cada um com cor e faixa de som próprias
-    for (int i = 0; i < 8; i++) {
-      float fi = float(i);
-      float s = 0.07 + fi * 0.034;
-      vec2 base = vec2((mh(fi * 3.7 + 1.0) - 0.5) * 1.55, hz - 0.03 - fi * 0.047);
-      float amp = fft(mh(fi + 4.0) * 0.5 + 0.02);
-      float breath = 1.0 + 0.06 * sin(uTime * (0.8 + mh(fi) * 0.8) + fi) + uBeat * 0.05;
-      vec2 q = (uv - base) / s;
-      q.x += 0.05 * sin(q.y * 3.0 + fi);
-      vec3 gc = uv3(0.12 + mh(fi + 7.0) * 0.75);
-      float glow = 0.35 + amp * 1.5 + uBeat * 0.2;
-      // caule
-      float st = abs(q.x) - (0.035 + 0.02 * (1.0 - clamp(q.y / 0.55, 0.0, 1.0)));
-      float stem = smoothstep(0.01, 0.0, st) * step(0.0, q.y) * step(q.y, 0.56);
-      // chapéu: cúpula, com a saia de lamelas embaixo
-      vec2 c = (q - vec2(0.0, 0.5)) / breath;
-      float dome = length(c / vec2(0.33, 0.26)) - 1.0;
-      float cap = smoothstep(0.03, 0.0, dome) * step(-0.03, c.y);
-      float gill = smoothstep(0.02, 0.0, abs(c.x) - 0.3) * smoothstep(-0.1, -0.03, c.y) * step(c.y, -0.03);
-      vec2 sg = c * vec2(9.0, 11.0) + fi;
-      float spots = smoothstep(0.34, 0.2, length(fract(sg) - 0.5)) * step(0.55, mh2(floor(sg)).x) * smoothstep(-0.12, -0.45, dome);
-      float rim = smoothstep(-0.35, 0.0, dome);
-      // halo de luz em volta do chapéu
-      col += gc * exp(-max(dome, 0.0) * 3.2) * step(-0.2, c.y) * 0.16 * glow * (1.0 - cap);
-      col = mix(col, vec3(0.75, 0.9, 0.8) * (0.18 + 0.35 * glow) * (0.6 + 0.4 * smoothstep(0.0, 0.5, q.y)), stem);
-      col = mix(col, gc * glow * (0.5 + 0.5 * pow(abs(sin(c.x * 60.0)), 0.6)), gill * 0.9);
-      float top = smoothstep(-0.05, 0.25, c.y);
-      vec3 capC = gc * (0.22 + 0.5 * top + 0.7 * rim * rim) * glow + vec3(1.0, 0.97, 0.9) * spots * (0.3 + 0.4 * glow);
-      capC += vec3(1.0) * exp(-dot(c - vec2(-0.1, 0.14), c - vec2(-0.1, 0.14)) * 90.0) * 0.25;
-      col = mix(col, capC, cap);
-    }
-    // vagalumes e esporos subindo, com os agudos
-    for (int k = 0; k < 2; k++) {
-      float sc = 9.0 + float(k) * 7.0;
-      vec2 g = uv * sc + vec2(sin(uTime * 0.2 + float(k)) * 0.4, -uTime * (0.12 + 0.1 * float(k)));
-      vec2 id = floor(g);
-      vec2 o = mh2(id + float(k) * 11.0);
-      vec2 f = fract(g) - 0.2 - 0.6 * o;
-      float blink = pow(max(0.0, sin(uTime * (1.0 + o.x * 2.0) + o.y * 6.28)), 4.0);
-      col += mix(vec3(0.9, 1.0, 0.45), uv3(0.2), 0.3) * exp(-dot(f, f) * 700.0) * step(0.72, o.x) * blink * (0.25 + uHigh * 2.2);
-    }
+    // clarão frio lá no fundo, entre as árvores
+    col += uv3(0.4) * pow(max(0.0, rd.z), 10.0) * (0.06 + uBass * 0.12) * (hit ? exp(-t * 0.05) * 0.5 : 1.0);
+    col += glow;
+    // vagalumes, poucos, com os agudos
+    vec2 g = uv * 11.0 + vec2(sin(uTime * 0.2) * 0.4, -uTime * 0.1);
+    vec2 o = mh2(floor(g));
+    vec2 f = fract(g) - 0.2 - 0.6 * o;
+    col += vec3(0.9, 1.0, 0.5) * exp(-dot(f, f) * 900.0) * step(0.78, o.x) * pow(max(0.0, sin(uTime * (1.0 + o.x * 2.0) + o.y * 6.28)), 4.0) * (0.2 + uHigh * 2.0);
     col *= 1.0 - 0.35 * dot(uv, uv);
     col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.35);
     gl_FragColor = vec4(col, 1.0);
@@ -3934,8 +3910,6 @@ const MODES = [
   { name: "mahal", group: mahMode.group, after: false, bloomStrength: 0.22, sym: false, calm: true },
   { name: "kali", group: kalMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
   { name: "om", group: omMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
-  { name: "teia", group: teiMode.group, after: false, bloomStrength: 0.35, sym: false, calm: false },
-  { name: "micélio", group: micMode.group, after: false, bloomStrength: 0.4, sym: false, calm: true },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group]) {
@@ -3992,7 +3966,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "u", "i"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -4884,7 +4858,7 @@ function animate() {
       chip("A", "telas auto", autoTiles) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N U I")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;
