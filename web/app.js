@@ -2126,6 +2126,11 @@ function addImage(url) {
         (tarotPools.kalifull ||= []).push(tx);
         return;
       }
+      if (name.startsWith("gotico-")) {
+        tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
+        (tarotPools[name.includes("cologne-cathedral-0006") ? "gotFac" : "gotRose"] ||= []).push(tx);
+        return;
+      }
       if (name.startsWith("buda-")) {
         tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
         try {
@@ -3291,7 +3296,7 @@ const geoSt = { i: 0, tw: new THREE.Vector2(1, 1), rose: 0.12 };
 //  · espelhos pros lados, enchendo a tela de Kalis
 //  · o mundo em cacos: trinca a cada kick, explode no drop e se refaz
 const kalMode = makePsy(`
-  uniform sampler2D uImg; uniform float uAsp; uniform float uHas; uniform float uShatter; uniform float uZoom; uniform vec2 uPiv; uniform float uFace;
+  uniform sampler2D uImg; uniform float uAsp; uniform float uHas; uniform float uShatter; uniform float uZoom; uniform vec2 uPiv; uniform float uFace; uniform float uFan;
   vec2 kh2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
   float kn(vec2 p){
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -3352,7 +3357,22 @@ const kalMode = makePsy(`
     } else {
       // versão "rosto à mostra": a câmera chega perto do rosto, e a próxima imagem
       // só nasce do terceiro olho no fim do mergulho
-      col = pic((p - uPiv) / s0 + uPiv);
+      vec2 q0 = (p - uPiv) / s0 + uPiv;
+      col = pic(q0);
+      // os braços se movem: a figura (escura sobre o fundo claro) é repetida girando um
+      // pouco em volta do peito, ficando sempre o mais escuro. Perto do peito quase nada
+      // muda; longe, braços e armas abrem em leque e fecham com a música
+      vec2 chest = uPiv + vec2(0.0, -0.13);
+      float open = 0.05 + 0.045 * sin(uTime * 0.7) + uFan * 0.07;
+      for (int k = 1; k <= 3; k++) {
+        float a = float(k) * open;
+        vec3 e1 = pic(rot(a) * (q0 - chest) + chest);
+        vec3 e2 = pic(rot(-a) * (q0 - chest) + chest);
+        float l1 = dot(e1, vec3(0.299, 0.587, 0.114)), l2 = dot(e2, vec3(0.299, 0.587, 0.114));
+        float lc = dot(col, vec3(0.299, 0.587, 0.114));
+        if (l1 > 0.02 && l1 < lc) { col = e1; lc = l1; }
+        if (l2 > 0.02 && l2 < lc) col = e2;
+      }
       float born = smoothstep(0.6, 0.92, f);
       if (born > 0.0) {
         float s1 = pow(3.0, f - 1.0);
@@ -3381,11 +3401,17 @@ const kalMode = makePsy(`
     // as rachaduras pegam fogo: a chama corre por dentro de cada fresta
     float crackF = (1.0 - gap) * min(1.0, amt * 3.0) * (0.4 + 0.8 * kfbm(uv * 9.0 + vec2(0.0, -uTime * 2.4)));
     col += flame(crackF);
-    col *= 0.82 + uBeat * 0.22;
+    // duotom com grão, como serigrafia: sombra numa cor da paleta, luz na oposta
+    float dl = dot(col, vec3(0.299, 0.587, 0.114));
+    float gr = kh2(floor(vUv * uRes / 2.0)).x - 0.5;
+    float dt = smoothstep(0.22, 0.62, dl + gr * 0.16);
+    vec3 duo = mix(uv3(0.62) * 0.7, uv3(0.08) * 1.2, dt) * (0.6 + 0.6 * dl);
+    col = mix(col, duo, 0.72);
+    col *= 0.9 + uBeat * 0.12;
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(kalMode.u, { uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uShatter: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.24) }, uFace: { value: 1 } });
+Object.assign(kalMode.u, { uFan: { value: 0 }, uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uShatter: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.24) }, uFace: { value: 1 } });
 const kalSt = { shatter: 0, last: null, picked: -99, dir: 1 };
 function kalPick() {
   const all = tarotPools.kalifull || [];
@@ -3935,6 +3961,8 @@ const BUDA_HEADS = {
   "29-standing-buddha-korea": [0.47, 0.17],
   "42-amida-nyorai-japan-18th": [0.5, 0.33],
   "43-seated-amit-bha": [0.5, 0.4],
+  "mahamuni-buddha-temple-3": [0.46, 0.6],
+  "the-golden-buddha-8281483927": [0.47, 0.5],
 };
 // foto que a pessoa pôs: estima pela faixa de cima da massa dourada
 function goldPivot(img, asp, name = "") {
@@ -4084,6 +4112,100 @@ const catMode = makePsy(`
   }
 `);
 catMode.speed = 0.7;
+
+// catedral (gótica de verdade): a fachada de Colônia em foto, recortada do céu,
+// subindo escura do chão com contorno frio; atrás, uma rosácea de vitral real, enorme,
+// girando e acesa por dentro; torres menores dos lados; névoa.
+const gotMode = makePsy(`
+  uniform sampler2D uFac; uniform float uFacAsp; uniform sampler2D uRose; uniform float uRoseAsp; uniform sampler2D uRoseN; uniform float uRoseNAsp;
+  uniform float uMix; uniform float uHas; uniform float uEn;
+  float gh2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float gn(vec2 p){
+    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(gh2(i), gh2(i + vec2(1, 0)), f.x), mix(gh2(i + vec2(0, 1)), gh2(i + vec2(1, 1)), f.x), f.y);
+  }
+  // a fachada: o céu claro da foto vira vazio; fica só a pedra. .rgb = tom, .a = pedra
+  vec4 fac(vec2 p, vec2 c, float h, float flip){
+    vec2 t = (p - c) / vec2(h * uFacAsp * flip, h) + 0.5;
+    if (t.x < 0.01 || t.x > 0.99 || t.y < 0.0 || t.y > 0.99) return vec4(0.0);
+    vec3 x = texture2D(uFac, t).rgb;
+    float l = dot(x, vec3(0.299, 0.587, 0.114));
+    float a = 1.0 - smoothstep(0.8, 0.93, l);
+    // as casas do pé da foto somem no escuro
+    a *= smoothstep(0.02, 0.16, t.y);
+    return vec4(vec3(l), a);
+  }
+  float facA(vec2 p, vec2 c, float h, float flip, float rad){
+    float a = 0.0;
+    for (int i = 0; i < 8; i++) {
+      float an = float(i) * PI / 4.0;
+      a += fac(p + vec2(cos(an), sin(an)) * rad, c, h, flip).a;
+    }
+    return a / 8.0;
+  }
+  // rosácea de vitral de verdade, girando
+  vec3 roseOf(sampler2D tex, float asp, vec2 p, float size, float ang){
+    vec2 q = rot(ang) * p / size;
+    vec2 t = q / vec2(asp, 1.0) + 0.5;
+    if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) return vec3(0.0);
+    vec3 x = texture2D(tex, t).rgb;
+    x = clamp((x - 0.06) / 0.8, 0.0, 1.0);
+    float l = dot(x, vec3(0.299, 0.587, 0.114));
+    return clamp(mix(vec3(l), x, 1.6), 0.0, 1.2) * smoothstep(0.62, 0.5, length(q));
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    float asp = uRes.x / uRes.y;
+    if (uHas < 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+    // céu: noite com névoa fria correndo
+    float fog = gn(uv * vec2(1.6, 3.0) + vec2(uTime * 0.03, 0.0)) * 0.6 + gn(uv * 4.5 - vec2(uTime * 0.02, uTime * 0.012)) * 0.4;
+    vec3 col = mix(vec3(0.01, 0.01, 0.03), mix(vec3(0.2, 0.22, 0.4), uv3(0.6), 0.35) * 0.3, fog * fog);
+    // a rosácea enorme atrás das torres, acesa por dentro, e um eco maior girando ao contrário
+    vec2 rc = uv - vec2(0.0, 0.12);
+    float rr = length(rc), ra = atan(rc.y, rc.x);
+    vec3 r1 = roseOf(uRose, uRoseAsp, rc, 1.05, uSpin * 0.03);
+    if (uMix < 0.999) {
+      vec3 r2 = roseOf(uRoseN, uRoseNAsp, rc, 1.05, uSpin * 0.03);
+      r1 = mix(r1, r2, smoothstep(-0.1, 0.1, uMix * 1.3 - 0.15 - (gn(uv * 3.0) * 0.6 + gn(uv * 9.0) * 0.4)));
+    }
+    col += roseOf(uRose, uRoseAsp, rc, 2.4, -uSpin * 0.015) * 0.06 * (0.6 + uEn);
+    col += r1 * r1 * (0.4 + uEn * 0.55);
+    // luz colorida vazando da rosácea em raios
+    float beams = pow(max(0.0, sin(ra * 16.0 + uSpin * 0.03 * 16.0)), 10.0) * smoothstep(0.5, 0.7, rr) * exp(-rr * 1.6);
+    col += uv3(ra * 0.25 + 0.2) * beams * (0.15 + uEn * 0.5);
+    // torres menores dos lados, mais longe, quase só silhueta
+    for (int sd = 0; sd < 2; sd++) {
+      float sg = sd == 0 ? -1.0 : 1.0;
+      vec2 c = vec2(sg * 0.36 * asp, -0.18);
+      vec4 f = fac(uv, c, 0.72, sg);
+      float hl = facA(uv, c, 0.72, sg, 0.01);
+      col += mix(uv3(0.62), vec3(0.6, 0.5, 1.0), 0.5) * hl * (1.0 - f.a) * (0.15 + uBeat * 0.12);
+      col = mix(col, vec3(0.3, 0.34, 0.5) * pow(f.r, 2.0) * 0.3, f.a);
+    }
+    // a catedral: pedra escura e rendada subindo do chão, contorno frio, janelas acesas
+    vec2 c0 = vec2(0.0, -0.02);
+    vec4 f = fac(uv, c0, 1.06, 1.0);
+    float h1 = facA(uv, c0, 1.06, 1.0, 0.016);
+    float h2 = facA(uv, c0, 1.06, 1.0, 0.006);
+    vec3 neon = mix(uv3(0.62), vec3(0.65, 0.5, 1.0), 0.45);
+    col *= 1.0 - h1 * 0.5;
+    col += neon * h1 * (1.0 - f.a) * (0.3 + uBeat * 0.3) + vec3(0.85, 0.9, 1.0) * h2 * (1.0 - f.a) * 0.25;
+    vec3 stone = vec3(0.42, 0.47, 0.62) * pow(f.r, 1.7) * 0.75;
+    // o que é sombra funda na pedra (portais, janelas) acende por dentro com a música
+    float win = smoothstep(0.13, 0.04, f.r);
+    float band = fft(0.03 + fract(uv.y * 1.7 + 0.5) * 0.5);
+    stone += uv3(uv.y * 0.6 + 0.1) * win * (0.05 + band * 0.55);
+    col = mix(col, stone, f.a);
+    // névoa no chão subindo pelas bases
+    float gf = smoothstep(-0.2, -0.5, uv.y) * (0.4 + 0.6 * gn(vec2(uv.x * 3.0 + uTime * 0.05, uv.y * 6.0 - uTime * 0.08)));
+    col = mix(col, mix(vec3(0.25, 0.28, 0.45), uv3(0.6), 0.3) * 0.22, gf * 0.7);
+    col *= 1.0 - 0.3 * dot(uv, uv);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.3);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+Object.assign(gotMode.u, { uFac: { value: null }, uFacAsp: { value: 0.73 }, uRose: { value: null }, uRoseAsp: { value: 1 }, uRoseN: { value: null }, uRoseNAsp: { value: 1 }, uMix: { value: 1 }, uHas: { value: 0 }, uEn: { value: 0 } });
+const gotSt = { picked: -99, i: 0 };
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -4523,11 +4645,11 @@ const MODES = [
   { name: "om", group: omMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
   { name: "mata", group: mtaMode.group, after: false, bloomStrength: 0.12, sym: false, calm: true },
   { name: "buda", group: budMode.group, after: false, bloomStrength: 0.3, sym: false, calm: true },
-  { name: "catedral", group: catMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
+  { name: "catedral", group: gotMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
   { name: "devi", group: devMode.group, after: false, bloomStrength: 0.25, sym: false, calm: false },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
-for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group]) {
+for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group, catMode.group]) {
   g.visible = false;
   g.parent?.remove(g);
 }
@@ -4778,7 +4900,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   mu.uTilePop.value *= 0.9;
   mu.uT.value = t;
   // respiro acompanha os médios; giro de cor oscila devagar e dá a volta inteira depois do drop
-  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || MODES[mode].group === mtaMode.group || MODES[mode].group === budMode.group;
+  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || [mtaMode.group, budMode.group, devMode.group, gotMode.group].includes(MODES[mode].group);
   const warpT = (figMode ? 0.12 : 0.3 + mid * 0.5) + warpBoost * 0.9;
   mu.uWarp.value += (warpT - mu.uWarp.value) * 0.05;
   const sinceDrop = t - mus.dropT;
@@ -4790,7 +4912,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   const melting = festa && trans.phase !== "none";
   const trailT = melting ? 1 : Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
   tu.uAmt.value += (trailT - tu.uAmt.value) * 0.08;
-  const photoMode = [mtaMode.group, budMode.group, devMode.group].includes(MODES[mode].group);
+  const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group].includes(MODES[mode].group);
   const soft = (festa ? 0.55 : 1) * (photoMode ? 0.15 : 1);
   tu.uIn.value = festa ? trans.k * trans.k * (3 - 2 * trans.k) : 1;
   tu.uZoom.value = 1.008 + (bass * 0.03 + mus.pulse * 0.012) * soft;
@@ -5252,6 +5374,9 @@ function animate() {
       // o mergulho anda com a música e inverte no break (o tempo anda pra trás)
       K.dir += ((mus.state === "break" ? -0.6 : 1) - K.dir) * 0.03;
       u.uZoom.value += K.dir * 0.016 * (0.07 + bass * 0.28 + mid * 0.08);
+      // leque dos braços: abre com a música, amortecido
+      K.fan = (K.fan ?? 0) + (bass * 0.6 + mid * 0.4 - (K.fan ?? 0)) * 0.05;
+      u.uFan.value = K.fan;
     }
     if (pm === geoMode) {
       const G = geoSt;
@@ -5290,6 +5415,33 @@ function animate() {
       } else {
         u.uFigIn.value = Math.min(1, u.uFigIn.value + 0.03);
       }
+    }
+    if (pm === gotMode) {
+      const fa = tarotPools.gotFac || [], ro = tarotPools.gotRose || [];
+      if (u.uHas.value < 0.5 && fa.length && ro.length) {
+        u.uFac.value = fa[0];
+        u.uFacAsp.value = fa[0].userData.aspect;
+        u.uRose.value = u.uRoseN.value = ro[0];
+        u.uRoseAsp.value = u.uRoseNAsp.value = ro[0].userData.aspect;
+        u.uHas.value = 1;
+        gotSt.picked = mus.beats;
+      }
+      // a rosácea troca por outra a cada 64 batidas, em manchas, sem corte
+      if (u.uHas.value > 0.5 && ro.length > 1 && u.uMix.value >= 1 && beat && mus.beats - gotSt.picked >= 64) {
+        gotSt.i = (gotSt.i + 1) % ro.length;
+        u.uRoseN.value = ro[gotSt.i];
+        u.uRoseNAsp.value = ro[gotSt.i].userData.aspect;
+        u.uMix.value = 0;
+        gotSt.picked = mus.beats;
+      }
+      if (u.uMix.value < 1) {
+        u.uMix.value = Math.min(1, u.uMix.value + 0.003);
+        if (u.uMix.value >= 1) {
+          u.uRose.value = u.uRoseN.value;
+          u.uRoseAsp.value = u.uRoseNAsp.value;
+        }
+      }
+      u.uEn.value += (bass * 0.7 + mid * 0.3 - u.uEn.value) * 0.04;
     }
     if (pm === devMode) {
       if (u.uHas.value < 0.5) devPick();

@@ -9,6 +9,7 @@ As imagens incluídas são de domínio público ou CC0, exceto as marcadas CC BY
 - **Wikimedia Commons** — files marked Public domain or CC0 (prefix `wm-`); Kali lithographs (prefix `kali-`) are Public domain except one CC BY 4.0, credited in the table
 - **Wikimedia Commons, floresta / forest** (prefix `mata-`) — Public domain or CC0
 - **Wikimedia Commons, budas dourados / golden Buddhas** (prefix `buda-`) — Public domain, CC0 or CC BY (2.0, 3.0, 4.0), each credited in the table
+- **Wikimedia Commons, gótico / gothic** (prefix `gotico-`) — Public domain or CC0
 - **Ernst Haeckel**, *Kunstformen der Natur* (1904) — public domain, via Wikimedia Commons
 
 | Arquivo / File | Obra / Work | Link |
@@ -139,6 +140,11 @@ As imagens incluídas são de domínio público ou CC0, exceto as marcadas CC BY
 | `buda-29-standing-buddha-korea-unified-silla-dyna.jpg` | Wikimedia Commons, File:Standing Buddha, Korea, Unified Silla dynasty, 800s AD, gilt bronze - Tokyo National Museum - Tokyo, Japan - DSC08250.jpg, by Daderot (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Standing_Buddha,_Korea,_Unified_Silla_dynasty,_800s_AD,_gilt_bronze_-_Tokyo_National_Museum_-_Tokyo,_Japan_-_DSC08250.jpg) |
 | `buda-42-amida-nyorai-japan-18th-19th-century-woo.jpg` | Wikimedia Commons, File:Amida Nyorai, Japan, 18th-19th century, wood, gilded lacquer - Redpath Museum - McGill University - Montreal, Canada - DSC08192.jpg, by Daderot (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Amida_Nyorai,_Japan,_18th-19th_century,_wood,_gilded_lacquer_-_Redpath_Museum_-_McGill_University_-_Montreal,_Canada_-_DSC08192.jpg) |
 | `buda-43-seated-amit-bha-buddha-nmk-bongwan-14752.jpg` | Wikimedia Commons, File:Seated Amitābha Buddha NMK Bongwan 14752.jpg, by Marie-Lan Taÿ Pamart (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Seated_Amit%C4%81bha_Buddha_NMK_Bongwan_14752.jpg) |
+| `gotico-00-cologne-cathedral-0006-jpg.jpg` | Wikimedia Commons, File:Cologne-Cathedral-0006.jpg, by Source: Max Hasak Derivative: User:MathKnight (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:Cologne-Cathedral-0006.jpg) |
+| `gotico-62-stained-glass-windows-of-amiens-cathedra.jpg` | Wikimedia Commons, File:Stained glass windows of Amiens Cathedral, pic-013.JPG, by Alf van Beem (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:Stained_glass_windows_of_Amiens_Cathedral,_pic-013.JPG) |
+| `gotico-28-chartres-cath-drale-rosace-nord-jpg.jpg` | Wikimedia Commons, File:Chartres - cathédrale - rosace nord.jpg, by Eusebius (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Chartres_-_cath%C3%A9drale_-_rosace_nord.jpg) |
+| `buda-mahamuni-buddha-temple-3-jpg.jpg` | Wikimedia Commons, File:Mahamuni Buddha Temple 3.jpg, by Philip Nalangan (CC BY 4.0) | [fonte](https://commons.wikimedia.org/wiki/File:Mahamuni_Buddha_Temple_3.jpg) |
+| `buda-the-golden-buddha-8281483927-jpg.jpg` | Wikimedia Commons, File:The Golden Buddha (8281483927).jpg, by Ian Gratton from Sutton-n-Craven, North Yorkshire, England (CC BY 2.0) | [fonte](https://commons.wikimedia.org/wiki/File:The_Golden_Buddha_(8281483927).jpg) |
 | `assets/horus.png` | Wikimedia Commons, File:HorusEye.png, by Jeff Dahl (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:HorusEye.png) |
 
 ## Código de terceiros / Third-party code
