@@ -83,7 +83,7 @@ setPalette(0);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -910,6 +910,7 @@ const portalUniforms = {
         uniform vec3 uPal0; uniform vec3 uPal1; uniform vec3 uPal2; uniform vec3 uPal3;
         varying vec2 vUv;
         uniform sampler2D uPalTex;
+        #define PI 3.14159265
         vec3 pal(float t){ return texture2D(uPalTex, vec2(fract(t), 0.5)).rgb; }
         mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
         vec2 path(float z){ return vec2(sin(z * 0.17) * 1.6, cos(z * 0.13) * 1.1); }
@@ -948,7 +949,7 @@ const portalUniforms = {
             // as duas folhas da gyroid ganham cores opostas da paleta
             vec3 c = pal(k + (side > 0.0 ? 0.0 : 0.5));
             float stripe = 0.6 + 0.4 * sin(p.z * 3.0 - uTime * 4.0 + atan(p.y - path(p.z).y, p.x - path(p.z).x) * 3.0);
-            glow += c * (0.014 + amp * amp * 0.05) * stripe / (1.0 + abs(d) * 22.0);
+            glow += c * (0.004 + amp * amp * 0.016) * stripe / (1.0 + abs(d) * 30.0);
             if (d < 0.002) { hit = 1.0; break; }
             t += d * 0.8;
             if (t > 28.0) break;
@@ -963,22 +964,22 @@ const portalUniforms = {
             float sd = map(p) * 0.0 + side;
             vec3 q = p;
             q.xy = path(p.z) + rot(p.z * 0.11 + uTime * 0.25) * (p.xy - path(p.z));
-            // veias em duas escalas, seguindo a própria forma do túnel
-            float v1 = abs(gyr(q * 5.5 + 1.3));
-            float v2 = abs(gyr(q * 13.0 - 2.1));
-            float veins = smoothstep(0.1, 0.0, v1) + smoothstep(0.07, 0.0, v2) * 0.45;
-            float cells = smoothstep(0.35, 0.9, v1) * smoothstep(0.3, 0.8, v2);
-            // relevo: as veias afundam
-            n = normalize(n + 0.35 * vec3(gyr(q * 5.5 + 1.3 + e.xyy), gyr(q * 5.5 + 1.3 + e.yxy), gyr(q * 5.5 + 1.3 + e.yyx)) * 0.0 + 0.25 * sin(q * 13.0));
+            // cristal: normal facetada + grade de neon (anéis e linhas ao longo do túnel)
+            vec2 wq = q.xy - path(p.z);
+            float ang = atan(wq.y, wq.x);
+            float ringL = smoothstep(0.035, 0.0, abs(fract(p.z * 1.2) - 0.5) - 0.455);
+            float longL = smoothstep(0.03, 0.0, abs(fract(ang * 8.0 / PI) - 0.5) - 0.46);
+            float gridL = max(ringL, longL);
+            n = normalize(floor(n * 3.5) + 0.5);
             float diff = max(0.0, dot(n, -rd));
             float fres = pow(1.0 - diff, 3.0);
-            float spec = pow(max(0.0, dot(reflect(rd, n), -rd)), 24.0);
+            float spec = pow(max(0.0, dot(reflect(rd, n), -rd)), 40.0);
             float k = p.z * 0.06 - uTime * 0.12 + (sd > 0.0 ? 0.0 : 0.5);
             float amp = texture2D(uFFT, vec2(0.01 + fract(k) * 0.5, 0.5)).r;
-            vec3 base = pal(k + fres * 0.3 + v1 * 0.08);
-            vec3 surf = base * (0.05 + diff * 0.22) * (0.5 + 0.5 * cells);
-            surf += pal(k + 0.33) * veins * (0.35 + amp * 1.8 + uBeat * 0.6);
-            surf += pal(k + 0.6) * fres * 0.22 + vec3(1.0) * spec * 0.25;
+            vec3 base = pal(k + fres * 0.25);
+            vec3 surf = base * base * (0.02 + diff * diff * 0.22);
+            surf += pal(k + 0.33) * gridL * (0.3 + amp * 1.6 + uBeat * 0.5);
+            surf += pal(k + 0.6) * fres * 0.2 + vec3(1.0) * spec * 0.35;
             col += surf * exp(-t * 0.1) * 1.25;
           }
           // fim do túnel: núcleo que troca de cor e acende na batida
@@ -1715,7 +1716,7 @@ const totMode = makePsy(`
       float chak = step(abs(p.x), 0.012) * step(abs(sy), 0.3) * step(0.42, yn) * step(yn, 0.76);
       col = mix(col, uv3(yn * 2.0) * (0.4 + 2.0 * fft(yn * 0.5)), chak);
     }
-    // símbolo da cabeça: vira como uma placa e mostra outro (Hórus, estrela, lua, pirâmide)
+    // símbolo da cabeça: vira como uma placa e mostra outro (Hórus, estrela, lua, lótus)
     vec2 e = p - vec2(0.0, 0.36);
     e.x /= max(0.04, uHeadFlip);
     e = (floor(e * 260.0) + 0.5) / 260.0;
@@ -1743,13 +1744,13 @@ const totMode = makePsy(`
       float moon = step(length(sq), 0.34) * step(0.3, length(sq - vec2(0.14, 0.06)));
       col += ink * (moon + step(length(sq - vec2(0.2, 0.1)), 0.05 + uBeat * 0.03)) * 1.1 * shown;
     } else {
-      // pirâmide com olho
-      float tri = max(abs(sq.x) * 0.866 + sq.y * 0.5, -sq.y - 0.2) - 0.2;
-      vec2 ey = sq - vec2(0.0, -0.04);
-      float lens = abs(ey.y) - 0.07 * (1.0 - pow(ey.x / 0.15, 2.0));
-      float eyeIn = step(lens, 0.0) * step(abs(ey.x), 0.15);
-      col += ink * (step(abs(tri), 0.022) + step(abs(lens), 0.018) * step(abs(ey.x), 0.16)) * 1.1 * shown;
-      col = mix(col, uv3(0.5), eyeIn * step(length(ey), 0.05 + uBass * 0.02) * shown);
+      // flor de lótus: oito pétalas abrindo com o grave
+      float lr = length(sq), la = atan(sq.y, sq.x) + uSpin * 0.15;
+      float pa = abs(fract(la * 8.0 / (2.0 * PI)) - 0.5) * 2.0;
+      float tip = 0.14 + (0.26 + uBass * 0.06) * (1.0 - pa * pa);
+      float tip2 = 0.08 + 0.14 * (1.0 - pow(abs(fract(la * 8.0 / (2.0 * PI) + 0.5) - 0.5) * 2.0, 2.0));
+      col += ink * (step(abs(lr - tip), 0.022) + step(abs(lr - tip2), 0.018) * 0.8) * 1.1 * shown;
+      col = mix(col, uv3(0.5), step(lr, 0.06) * shown);
     }
     float tl = dot(col, vec3(0.299, 0.587, 0.114));
     col = max(mix(vec3(tl), col, 1.5), 0.0);
@@ -1770,9 +1771,9 @@ const totSt = { build: 0, slide: 0, slideT: 0, wave: 0, sd: -1, flip: 0, sym: 0 
 const tarotPools = { any: [] };
 // tag = nome da figura no arquivo (cma-<tag>-<acervo>.jpg); outras fontes por família
 const FIG_KEYS = ["buddha-seated", "marble-head", "buddha", "shiva", "ganesha", "krishna", "vishnu", "lakshmi", "parvati",
-  "tara", "saraswati", "durga", "kali", "surya", "ganga", "devi", "yakshi", "mask", "tiger", "lotus", "butterfly"];
+  "tara", "saraswati", "durga", "kali", "hanuman", "surya", "ganga", "devi", "yakshi", "mask", "tiger", "lotus", "butterfly"];
 function tagOf(name) {
-  for (const k of FIG_KEYS) if (name.startsWith(`cma-${k}-`)) return k === "butterfly" ? "creature" : k;
+  for (const k of FIG_KEYS) if (name.startsWith(`cma-${k}-`) || name.startsWith(`wm-${k}-`) || name.startsWith(`kg-${k}-`)) return k === "butterfly" ? "creature" : k;
   if (/haeckel/.test(name)) return "creature";
   if (/nebula|gsfc|carina/.test(name)) return "nebula";
   if (/nasa/.test(name)) return "planet";
@@ -2002,6 +2003,8 @@ function addImage(url) {
       tx.minFilter = THREE.LinearFilter;
       tx.userData.aspect = tx.image.width / tx.image.height;
       tx.userData.name = name;
+      // pintura colorida (Kalighat): aparece com as cores originais e tem preferência
+      tx.userData.paint = name.startsWith("kg-") || /kalighat/.test(name) ? 1 : 0;
       try {
         Object.assign(tx.userData, analyzeBg(tx.image));
       } catch {
@@ -2041,7 +2044,7 @@ function addImage(url) {
   }
   list ||= [];
   nlog(`tarô: ${list.length} imagens`);
-  list.slice(0, 80).forEach(addImage);
+  list.slice(0, 200).forEach(addImage);
 })();
 
 // figura: lista de preferência (primeira família que tiver imagem ganha)
@@ -2054,7 +2057,7 @@ const ARCANA = [
   ["V", "O HIEROFANTE", "buddha", 1, 1],
   ["VI", "OS ENAMORADOS", "parvati lakshmi", 1, 0],
   ["VII", "O CARRO", "surya", 1, 1],
-  ["VIII", "A FORÇA", "durga tiger", 1, 0],
+  ["VIII", "A FORÇA", "durga hanuman tiger", 1, 0],
   ["IX", "O EREMITA", "buddha-seated buddha", 3, 3],
   ["X", "A RODA DA FORTUNA", "vishnu lotus", 4, 1],
   ["XI", "A JUSTIÇA", "marble-head devi", 3, 2],
@@ -2347,7 +2350,9 @@ const FIG_FRAG = `
     a *= smoothstep(0.5, 0.4, m.x) * smoothstep(0.5, 0.4, m.y);
     float l0 = dot(tx.rgb, vec3(0.299, 0.587, 0.114));
     float l = clamp((l0 - uLo) / max(0.05, uHi - uLo), 0.0, 1.0);
-    vec3 c = uTreat < 0.5
+    vec3 c = uTreat > 1.5
+      ? tx.rgb * 1.05
+      : uTreat < 0.5
       ? mix(uA * 0.06, uB * 0.95, smoothstep(0.05, 0.9, l))
       : mix(vec3(l0), tx.rgb, 1.3) * (0.55 + 0.6 * l) / max(0.25, l0 + 0.15) * 0.5;
     c *= 1.0 + uGlow * 0.35;
@@ -2422,10 +2427,16 @@ function drawText(T, str, color, size) {
 }
 scene.add(tarotGroup);
 
+// prefere pintura: 3 em cada 4 vezes, se houver
+function preferPaint(pool) {
+  const paints = pool.filter((tx) => tx.userData.paint);
+  const use = paints.length && Math.random() < 0.75 ? paints : pool;
+  return use[(Math.random() * use.length) | 0];
+}
 function pickFrom(tags) {
   for (const t of tags.split(" ")) {
     const pool = tarotPools[t];
-    if (pool && pool.length) return pool[(Math.random() * pool.length) | 0];
+    if (pool && pool.length) return preferPaint(pool);
   }
   const any = tarotPools.any;
   return any.length ? any[(Math.random() * any.length) | 0] : null;
@@ -2439,7 +2450,7 @@ function setFig(F, tx, treat) {
   F.u.uKey.value = tx.userData.cut ? 2 : 1;
   F.u.uLo.value = tx.userData.lo;
   F.u.uHi.value = tx.userData.hi;
-  F.u.uTreat.value = treat;
+  F.u.uTreat.value = tx.userData.paint ? 2 : treat;
 }
 let tarotIdx = -1;
 let tarotDealt = 0;
@@ -2889,13 +2900,115 @@ const croMode = makePsy(`
   }
 `);
 
+
+// mahal: corredor infinito de arcos recortados de palácio indiano. Cada parede é
+// vazada em treliça de estrelas (jaali); a gente atravessa uma depois da outra,
+// e no fim do corredor arde uma chama.
+const mahMode = makePsy(`
+  uniform sampler2D uFig; uniform float uFigAspect; uniform float uHasFig; uniform float uFigLo; uniform float uFigHi; uniform float uFigIn; uniform float uFigPaint;
+  float mh(float x){ return fract(sin(x * 91.345) * 47453.5453); }
+  // treliça jaali: linhas em 4 direções formam estrelas de 8 pontas
+  float jaali(vec2 q, float f){
+    float l = 1.0;
+    for (int i = 0; i < 4; i++) {
+      float a = float(i) * PI / 4.0;
+      l = min(l, abs(fract(dot(q, vec2(cos(a), sin(a))) * f) - 0.5));
+    }
+    return l;
+  }
+  // arco recortado (multifoil) com ponta: > 0 dentro da abertura
+  float archIn(vec2 q, float cusps){
+    float w = 0.34, h0 = 0.05;
+    if (q.y < h0) return min(w - abs(q.x), q.y + 0.62);
+    vec2 d = q - vec2(0.0, h0);
+    float th = atan(d.y, abs(d.x));
+    float r = w * (0.9 + 0.1 * abs(cos(th * cusps))) * (1.0 + 0.32 * pow(sin(th), 7.0));
+    return r - length(d);
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    uv = rot(sin(uTime * 0.13) * 0.05) * uv;
+    uv.y += 0.06;
+    float trav = uTravel * 0.13;
+    float fr = fract(trav), base = floor(trav);
+    vec3 col = vec3(0.0);
+    float T = 1.0;
+    // a divindade no santuário: fica a uma profundidade fixa, emoldurada pelos arcos da frente
+    float fh = 0.5 * (1.0 + uBass * 0.04);
+    vec2 ft = (uv - vec2(0.0, -0.05)) / vec2(fh * uFigAspect, fh) + 0.5;
+    vec4 ftx = vec4(0.0);
+    if (uHasFig > 0.5 && ft.x > 0.0 && ft.x < 1.0 && ft.y > 0.0 && ft.y < 1.0) ftx = texture2D(uFig, ft);
+    float fl2 = clamp((dot(ftx.rgb, vec3(0.299, 0.587, 0.114)) - uFigLo) / max(0.05, uFigHi - uFigLo), 0.0, 1.0);
+    float figA = ftx.a * uFigIn;
+    vec3 figC = mix(uv3(0.02) * 0.12, mix(uv3(0.1), vec3(1.0, 0.92, 0.75), 0.55), smoothstep(0.05, 0.9, fl2)) * (0.85 + uBeat * 0.35);
+    if (uFigPaint > 0.5) figC = ftx.rgb * ftx.rgb * (0.95 + uBeat * 0.2);
+    float drawn = 0.0;
+    for (int k = 0; k < 9; k++) {
+      float z = (float(k) + 1.0 - fr) * 0.5;
+      float id = base + float(k);
+      if (drawn < 0.5 && z > 1.35) {
+        drawn = 1.0;
+        // auréola atrás + a figura
+        vec2 hd = uv - vec2(0.0, 0.02);
+        col += T * (uv3(0.08) + vec3(1.0, 0.8, 0.4) * 0.5) * exp(-length(hd * vec2(1.3, 1.0)) * (6.5 - uBass * 2.0)) * (0.35 + uBeat * 0.3) * (1.0 - figA);
+        col += T * figC * figA;
+        T *= 1.0 - figA;
+      }
+      vec2 q = uv * z + vec2(sin(id * 1.7) * 0.03, 0.0);
+      float cusps = 2.5 + floor(mh(id) * 4.0);
+      float ain = archIn(q, cusps);
+      float fog = exp(-z * 0.55);
+      float amp = fft(0.02 + mh(id + 3.0) * 0.45);
+      vec3 c1 = uv3(id * 0.13), c2 = uv3(id * 0.13 + 0.35);
+      if (ain < 0.0) {
+        // parede: treliça vazada + moldura do arco + friso
+        float near = smoothstep(0.02, 0.32, z);
+        float f = 5.0 + floor(mh(id + 7.0) * 3.0) * 2.0;
+        float j = jaali(q, f);
+        float lines = smoothstep(0.06, 0.02, j);
+        float frame = smoothstep(0.012, 0.0, abs(ain + 0.03)) + smoothstep(0.008, 0.0, abs(ain + 0.07)) * 0.7;
+        float frieze = smoothstep(0.01, 0.0, abs(abs(q.x) - 0.47)) * step(q.y, 0.7);
+        // florzinhas nos nós da treliça
+        vec2 g = fract(q * f) - 0.5;
+        float bud = smoothstep(0.1, 0.06, length(g)) * step(0.5, mh(id + floor(q.x * f) * 3.0 + floor(q.y * f)));
+        vec3 wall = c1 * 0.03 + c1 * lines * (0.35 + amp * 1.1) + c2 * (frame * (1.1 + uBeat * 0.8) + frieze * 0.6 + bud * (0.5 + amp));
+        col += T * wall * fog * near;
+        T *= 1.0 - near;
+        if (T < 0.02) break;
+      } else {
+        // luz vazando pela borda de dentro do arco
+        col += T * c2 * exp(-ain * 26.0) * 0.12 * fog;
+      }
+    }
+    // luz no fim do corredor
+    vec2 fl = uv - vec2(0.0, -0.02);
+    float flame = exp(-length(fl * vec2(1.6, 1.0)) * (9.0 - uBass * 3.0));
+    col += T * (uv3(0.08) * 1.2 + vec3(1.0, 0.8, 0.4) * 0.6) * flame * (0.25 + uBeat * 0.3);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.6);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+mahMode.speed = 0.8;
+Object.assign(mahMode.u, { uFig: { value: null }, uFigAspect: { value: 0.7 }, uHasFig: { value: 0 }, uFigLo: { value: 0 }, uFigHi: { value: 1 }, uFigIn: { value: 0 }, uFigPaint: { value: 0 } });
+const mahSt = { picked: -99, last: null, next: null };
+function mahPick() {
+  // só figuras com recorte limpo
+  const all = ORA_FIGS.flatMap((k) => tarotPools[k] || []).filter((tx) => tx.userData.cut);
+  if (!all.length) return;
+  let tx;
+  do tx = preferPaint(all);
+  while (tx === mahSt.last && all.length > 1);
+  mahSt.next = tx;
+  mahSt.picked = mus.beats;
+}
+
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
 // desce e faz a imagem escorrer, caixas de rastreamento e linhas de string art.
 const oraMode = makePsy(`
   uniform sampler2D uFig; uniform vec3 uFigBg; uniform float uFigTol; uniform float uFigAspect; uniform float uHasFig;
-  uniform float uFigCut; uniform float uFigLo; uniform float uFigHi;
+  uniform float uFigCut; uniform float uFigLo; uniform float uFigHi; uniform float uFigPaint;
   uniform vec2 uChak[7]; uniform vec2 uPts[5]; uniform float uLink[5]; uniform float uNPts;
   uniform vec2 uTopP; uniform vec2 uBaseP; uniform vec2 uBoxX;
   // altura da figura na tela (cabe em pé ou deitada) e conversão foto → tela
@@ -2950,32 +3063,32 @@ const oraMode = makePsy(`
     vec2 B = toScr(uBaseP) - vec2(0.0, 0.05);
     float bxL = toScr(vec2(uBoxX.x, 0.5)).x - 0.03;
     float bxR = toScr(vec2(uBoxX.y, 0.5)).x + 0.03;
-    // fundo punk: colagem de xerox que se recorta de novo a cada batida
+    // fundo: colagem gráfica moderna, recomposta a cada 4 batidas.
+    // Degradês suaves, formas chapadas de borda dura, grade fina. Sem grão nem retícula.
+    float lay = floor(uBeatN / 4.0);
     vec3 col = vec3(0.0);
-    float bn = uBeatN;
-    // faixas rasgadas: blocos horizontais que deslizam, em preto e branco sujo
-    float strip = floor(uv.y * 7.0 + ohf(bn) * 3.0);
-    float sh = ohf(strip * 3.7 + floor(bn / 2.0));
-    vec2 su = uv + vec2((sh - 0.5) * 0.6, 0.0);
-    float grain = oh(floor(su * 260.0) + bn);
-    // retícula grossa em diagonal (ponto de jornal ampliado)
-    vec2 hg2 = rot(0.6) * su * 26.0;
-    float dots = step(length(fract(hg2) - 0.5), 0.12 + 0.3 * (0.5 + 0.5 * sin(su.x * 3.0 + su.y * 2.0 + sh * 6.0)));
-    col += vec3(0.085) * dots * step(0.45, sh);
-    // código de barras e blocos de tinta
-    float bars = step(0.5, oh(vec2(floor(su.x * 60.0), strip))) * step(0.78, sh);
-    col += vec3(0.2) * bars * step(fract(uv.y * 7.0 + ohf(bn) * 3.0), 0.4);
-    col += uv3(0.1) * step(0.9, ohf(strip * 9.1 + bn)) * 0.3;
-    // fita de perigo em diagonal, nos cantos
-    float tape = abs(uv.x * 0.6 + uv.y - 0.62 * (ohf(floor(bn / 4.0)) > 0.5 ? 1.0 : -1.0));
-    float hz = step(tape, 0.045) * step(0.5, fract((uv.x - uv.y) * 9.0 - uTime * 0.4));
-    col = mix(col, uv3(0.3) * (0.55 + uBeat * 0.5), hz);
-    // cruzes de registro e granulado de fotocópia
-    vec2 cg = fract(uv * 3.0 + 0.5) - 0.5;
-    col += vec3(0.35) * step(min(abs(cg.x), abs(cg.y)), 0.004) * step(max(abs(cg.x), abs(cg.y)), 0.05);
-    col *= 0.7 + 0.5 * grain;
+    // dois degradês largos (aura), bem baixos
+    vec2 b1 = vec2(ohf(lay) - 0.5, ohf(lay + 3.0) - 0.5) * vec2(1.6, 0.8);
+    vec2 b2 = vec2(ohf(lay + 7.0) - 0.5, ohf(lay + 9.0) - 0.5) * vec2(1.6, 0.8);
+    col += uv3(0.05 + ohf(lay + 1.0) * 0.3) * exp(-dot(uv - b1, uv - b1) * 3.5) * 0.22;
+    col += uv3(0.55 + ohf(lay + 2.0) * 0.3) * exp(-dot(uv - b2, uv - b2) * 4.5) * 0.18;
+    // grade fina
+    vec2 gq = abs(fract(uv * 6.0) - 0.5);
+    col += vec3(0.07) * step(0.494, max(gq.x, gq.y));
+    // três formas chapadas: barra, círculo vazado e faixa listrada
+    float side = ohf(lay + 4.0) > 0.5 ? 1.0 : -1.0;
+    vec2 bq = uv - vec2(side * (0.55 + ohf(lay + 5.0) * 0.2), (ohf(lay + 6.0) - 0.5) * 0.5);
+    col = mix(col, uv3(0.1 + ohf(lay) * 0.4) * 0.5, step(abs(bq.x), 0.07) * step(abs(bq.y), 0.34));
+    vec2 cq = uv - vec2(-side * (0.5 + ohf(lay + 8.0) * 0.25), (ohf(lay + 10.0) - 0.5) * 0.4);
+    float cr = length(cq);
+    float R2 = 0.2 + ohf(lay + 11.0) * 0.1;
+    col = mix(col, uv3(0.6 + ohf(lay + 2.0) * 0.3) * (0.55 + uBeat * 0.3), step(abs(cr - R2), 0.012));
+    col = mix(col, vec3(0.9), step(cr, 0.012));
+    vec2 sq2 = uv - vec2(-side * 0.62, -0.33 * side);
+    float stripes = step(abs(sq2.x), 0.2) * step(abs(sq2.y), 0.05) * step(0.5, fract((sq2.x + sq2.y) * 22.0 - uTime * 0.3));
+    col = mix(col, vec3(0.85), stripes);
     // abre espaço escuro atrás da figura, pra ela continuar sendo o foco
-    col *= smoothstep(0.2, 0.85, length((uv - vec2(0.0, 0.02)) * vec2(1.15, 0.75)));
+    col *= smoothstep(0.18, 0.75, length((uv - vec2(0.0, 0.02)) * vec2(1.2, 0.75)));
     // onde o scanner acabou de passar, a imagem escorre
     vec2 fp = p;
     float cx = floor(p.x * 170.0);
@@ -3008,7 +3121,13 @@ const oraMode = makePsy(`
     // figura principal em P&B
     vec2 f = figAt(fp);
     vec3 ink = mix(vec3(0.95, 0.92, 0.85), uv3(0.02 + f.x * 0.22), 0.4);
-    col = mix(col, ink * (tone(fp, f.x * 1.1) * 0.8 + pow(f.x, 0.8) * 0.55 + 0.05), f.y);
+    vec3 figc = ink * (tone(fp, f.x * 1.1) * 0.8 + pow(f.x, 0.8) * 0.55 + 0.05);
+    if (uFigPaint > 0.5) {
+      // pintura: cores originais
+      float hgp = figH();
+      figc = texture2D(uFig, fp / vec2(hgp * uFigAspect, hgp) + 0.5).rgb * (0.95 + uBeat * 0.15);
+    }
+    col = mix(col, figc, f.y);
     col += vec3(0.3, 0.9, 1.0) * drip * f.y * 0.3;
     // canal central: liga os 7 chakras da raiz à coroa e sobe até o ápice
     float sp = step(seg(p, toScr(uChak[6]), A), 0.0011);
@@ -3091,6 +3210,7 @@ Object.assign(oraMode.u, {
   uFigCut: { value: 0 },
   uFigLo: { value: 0 },
   uFigHi: { value: 1 },
+  uFigPaint: { value: 0 },
   uChak: { value: Array.from({ length: 7 }, () => new THREE.Vector2(0.5, 0.5)) },
   uPts: { value: Array.from({ length: 5 }, () => new THREE.Vector2(0.5, 0.5)) },
   uLink: { value: [6, 3, 3, 3, 3] },
@@ -3104,13 +3224,13 @@ Object.assign(oraMode.u, {
   uBeatN: { value: 0 },
   uKund: { value: 2 },
 });
-const ORA_FIGS = "buddha-seated buddha shiva vishnu tara devi parvati durga kali surya ganesha krishna yakshi ganga".split(" ");
+const ORA_FIGS = "buddha-seated buddha shiva vishnu tara devi parvati durga kali hanuman surya ganesha krishna yakshi ganga".split(" ");
 const oraSt = { scan: 0, armT: 0.3, flipUntil: -1, picked: -99, last: null };
 function oraPick() {
   const all = ORA_FIGS.flatMap((k) => tarotPools[k] || []);
   if (!all.length) return false;
   let tx;
-  do tx = all[(Math.random() * all.length) | 0];
+  do tx = preferPaint(all);
   while (tx === oraSt.last && all.length > 1);
   oraSt.last = tx;
   const u = oraMode.u;
@@ -3121,6 +3241,7 @@ function oraPick() {
   u.uFigCut.value = tx.userData.cut;
   u.uFigLo.value = tx.userData.lo;
   u.uFigHi.value = tx.userData.hi;
+  u.uFigPaint.value = tx.userData.paint;
   // marcos da figura: chakras, pontos rastreados, topo, base, largura
   const lm = tx.userData.lm || LM_DEFAULT;
   lm.chak.forEach((c, i) => u.uChak.value[i].set(c[0], c[1]));
@@ -3154,6 +3275,7 @@ const MODES = [
   { name: "cosmos", group: cosMode.group, after: false, bloomStrength: 0.35, sym: true, calm: true },
   { name: "cromo", group: croMode.group, after: false, bloomStrength: 0.15, sym: false, calm: false },
   { name: "sigilo", group: sigMode.group, after: false, bloomStrength: 0.14, sym: false, calm: false },
+  { name: "mahal", group: mahMode.group, after: false, bloomStrength: 0.22, sym: false, calm: true },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup]) {
@@ -3210,7 +3332,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -3470,7 +3592,7 @@ window.toggleSym = () => {
   symOn = !symOn;
 };
 // debug/teste: dispara eventos musicais na mão (console)
-window.visiaDebug = { totSt, tarotPools, oraMode, oraSt, oraPick, totMode, goaSt, goaMode, tecMode, TU, tarotDeal, mus, onDrop, onBreak, onPhrase, goMode, state: () => ({ mode: MODES[mode].name, pal: PALETTES[palIdx].name, festa, symOn, trans: trans.phase }) };
+window.visiaDebug = { mahSt, mahMode, mahPick, totSt, tarotPools, oraMode, oraSt, oraPick, totMode, goaSt, goaMode, tecMode, TU, tarotDeal, mus, onDrop, onBreak, onPhrase, goMode, state: () => ({ mode: MODES[mode].name, pal: PALETTES[palIdx].name, festa, symOn, trans: trans.phase }) };
 
 // ---------- loop ----------
 let t = 0;
@@ -3818,6 +3940,29 @@ function animate() {
       const yBase = (lm.base[1] - 0.5) * hg - 0.01;
       u.uScanY.value = yTop - O.scan * (yTop - yBase);
     }
+    if (pm === mahMode) {
+      const M = mahSt;
+      if (!M.last && !M.next) mahPick();
+      if (beat && mus.beats - M.picked >= 32) mahPick();
+      if (mus.state === "drop" && t - mus.dropT < 0.02) mahPick();
+      // troca com a figura sumindo na luz e voltando outra
+      if (M.next) {
+        u.uFigIn.value = Math.max(0, u.uFigIn.value - 0.04);
+        if (u.uFigIn.value <= 0) {
+          const tx = M.next;
+          M.last = tx;
+          M.next = null;
+          u.uFig.value = tx;
+          u.uFigAspect.value = tx.userData.aspect;
+          u.uFigLo.value = tx.userData.lo;
+          u.uFigHi.value = tx.userData.hi;
+          u.uFigPaint.value = tx.userData.paint;
+          u.uHasFig.value = 1;
+        }
+      } else {
+        u.uFigIn.value = Math.min(1, u.uFigIn.value + 0.03);
+      }
+    }
     if (pm === sigMode) {
       const S = sigSt;
       if (beat) {
@@ -4029,7 +4174,7 @@ function animate() {
       chip("A", "telas auto", autoTiles) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;

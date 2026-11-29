@@ -6,6 +6,7 @@ Todas as imagens incluídas são de domínio público ou CC0. / All bundled imag
 
 - **Cleveland Museum of Art** — Open Access, [CC0](https://creativecommons.org/publicdomain/zero/1.0/)
 - **NASA** — [public domain](https://www.nasa.gov/nasa-brand-center/images-and-media/) (NASA does not endorse this project)
+- **Wikimedia Commons** — only files marked Public domain or CC0 (prefix `wm-`)
 - **Ernst Haeckel**, *Kunstformen der Natur* (1904) — public domain, via Wikimedia Commons
 
 | Arquivo / File | Obra / Work | Link |
@@ -71,6 +72,41 @@ Todas as imagens incluídas são de domínio público ou CC0. / All bundled imag
 | `nasa-pia05983.jpg` | NASA, Saturn from Far and Near Cassini-Huygens, domínio público | [fonte](https://images-assets.nasa.gov/image/PIA05983/PIA05983~small.jpg) |
 | `nasa-pia10569.jpg` | NASA, It Full of Moons!, domínio público | [fonte](https://images-assets.nasa.gov/image/PIA10569/PIA10569~small.jpg) |
 | `nasa-pia22766.jpg` | NASA, Cassini orbiting Saturn (Illustration), domínio público | [fonte](https://images-assets.nasa.gov/image/PIA22766/PIA22766~small.jpg) |
+| `cma-ganesha-1959-253.jpg` | Cleveland Museum of Art, Ganesha (618–907), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1959.253/1959.253_web.jpg) |
+| `cma-ganesha-1961-93.jpg` | Cleveland Museum of Art, Dancing Ganesha (c. 1000), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1961.93/1961.93_web.jpg) |
+| `cma-hanuman-1980-26.jpg` | Cleveland Museum of Art, Monkey General Hanuman (c. 1000), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1980.26/1980.26_web.jpg) |
+| `cma-hanuman-1991-169.jpg` | Cleveland Museum of Art, Hanuman (1100s), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1991.169/1991.169_web.jpg) |
+| `cma-shiva-1958-208.jpg` | Cleveland Museum of Art, Trikala Bhairava (1000s–1100s), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1958.208/1958.208_web.jpg) |
+| `cma-shiva-2007-155.jpg` | Cleveland Museum of Art, Brahma-Shiva (900s), CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2007.155/2007.155_web.jpg) |
+| `wm-durga-durga-mahishasuramardini-slayer-of.jpg` | Wikimedia Commons, File:Durga Mahishasuramardini (“Slayer of the Buffalo Demon”).jpg (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:Durga_Mahishasuramardini_(%E2%80%9CSlayer_of_the_Buffalo_Demon%E2%80%9D).jpg) |
+| `wm-durga-durga-mahishasuramardini-slaying-t.jpg` | Wikimedia Commons, File:Durga Mahishasuramardini slaying the Buffalo Demon, Bengal, India, or Bangladesh, Pala dynasty, 1100s AD, phyllite - Dallas Museum of Art - DSC05056.jpg (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Durga_Mahishasuramardini_slaying_the_Buffalo_Demon,_Bengal,_India,_or_Bangladesh,_Pala_dynasty,_1100s_AD,_phyllite_-_Dallas_Museum_of_Art_-_DSC05056.jpg) |
+| `wm-ganesha-stone-sculpture-of-ganesha-british.jpg` | Wikimedia Commons, File:Stone sculpture of Ganesha, British Museum 01.jpg (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:Stone_sculpture_of_Ganesha,_British_Museum_01.jpg) |
+| `wm-kali-india-calcutta-kalighat-painting-1.jpg` | Wikimedia Commons, File:India, Calcutta, Kalighat painting, 19th century - Kali - 2003.116 - Cleveland Museum of Art.jpg (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:India,_Calcutta,_Kalighat_painting,_19th_century_-_Kali_-_2003.116_-_Cleveland_Museum_of_Art.jpg) |
+| `wm-kali-sculpture-of-chamunda-british-muse.jpg` | Wikimedia Commons, File:Sculpture of Chamunda, British Museum 02.jpg (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:Sculpture_of_Chamunda,_British_Museum_02.jpg) |
+| `wm-shiva-shiva-as-the-lord-of-dance-lacma-e.jpg` | Wikimedia Commons, File:Shiva as the Lord of Dance LACMA edit.jpg (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Shiva_as_the_Lord_of_Dance_LACMA_edit.jpg) |
+| `wm-shiva-shiva-nataraja-india-tanjore-tamil.jpg` | Wikimedia Commons, File:Shiva Nataraja, India, Tanjore, Tamil Nadu, 13th century, bronze, HAA.JPG (CC0) | [fonte](https://commons.wikimedia.org/wiki/File:Shiva_Nataraja,_India,_Tanjore,_Tamil_Nadu,_13th_century,_bronze,_HAA.JPG) |
+| `wm-shiva-shiva-nataraja-southern-india-tami.jpg` | Wikimedia Commons, File:Shiva Nataraja, Southern India, Tamil Nadu, Chola dynasty, 900s-1100s with later alterations, cast bronze - Portland Art Museum - Portland, Oregon - DSC08478.jpg (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Shiva_Nataraja,_Southern_India,_Tamil_Nadu,_Chola_dynasty,_900s-1100s_with_later_alterations,_cast_bronze_-_Portland_Art_Museum_-_Portland,_Oregon_-_DSC08478.jpg) |
+| `kg-devi-2003-106.jpg` | Cleveland Museum of Art, Manasa, The Snake Goddess (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.106/2003.106_web.jpg) |
+| `kg-devi-2003-158.jpg` | Cleveland Museum of Art, The Goddess Ganga (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.158/2003.158_web.jpg) |
+| `kg-durga-2003-103.jpg` | Cleveland Museum of Art, Durga Killing the Demon Mahisha (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.103/2003.103_web.jpg) |
+| `kg-ganesha-2003-166.jpg` | Cleveland Museum of Art, Ganesha (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.166/2003.166_web.jpg) |
+| `kg-ganesha-2003-169.jpg` | Cleveland Museum of Art, Ganesha-Janani (Mother of Ganesh) (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.169/2003.169_web.jpg) |
+| `kg-ganesha-2003-98.jpg` | Cleveland Museum of Art, Ganesh (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.98/2003.98_web.jpg) |
+| `kg-hanuman-1980-217.jpg` | Cleveland Museum of Art, Hanuman (c. 1880), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/1980.217/1980.217_web.jpg) |
+| `kg-hanuman-2003-150-a.jpg` | Cleveland Museum of Art, Hanuman attacks Indrajit holding an apparition of Sita by the hair (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.150.a/2003.150.a_web.jpg) |
+| `kg-krishna-2003-112.jpg` | Cleveland Museum of Art, Baby Krishna Asking for Butter from Yashoda, from a Kalighat album (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.112/2003.112_web.jpg) |
+| `kg-krishna-2003-153.jpg` | Cleveland Museum of Art, A Serpent Protects Vasudeva Taking His Infant Son Krishna to Safety (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.153/2003.153_web.jpg) |
+| `kg-krishna-2003-160.jpg` | Cleveland Museum of Art, Yasoda with Krishna Churning Butter (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.160/2003.160_web.jpg) |
+| `kg-krishna-2003-168.jpg` | Cleveland Museum of Art, Balarama and Krishna (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.168/2003.168_web.jpg) |
+| `kg-lakshmi-2003-121.jpg` | Cleveland Museum of Art, Lakshmi and Sarasvati (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.121/2003.121_web.jpg) |
+| `kg-lakshmi-2003-149.jpg` | Cleveland Museum of Art, Gajalakshmi: Lakshmi with Elephants (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.149/2003.149_web.jpg) |
+| `kg-shiva-2003-131.jpg` | Cleveland Museum of Art, Shiva Bearing Aloft the Body of His Sati (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.131/2003.131_web.jpg) |
+| `kg-shiva-2003-162.jpg` | Cleveland Museum of Art, Annapurna and Shiva (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.162/2003.162_web.jpg) |
+| `kg-vishnu-2003-102.jpg` | Cleveland Museum of Art, Matsya, Fish Avatara of Vishnu (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.102/2003.102_web.jpg) |
+| `kg-vishnu-2003-122.jpg` | Cleveland Museum of Art, Vishnu in Female Form of Mohini Carrying Amrita for the Gods (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.122/2003.122_web.jpg) |
+| `kg-vishnu-2003-132.jpg` | Cleveland Museum of Art, Vishnu and Lakshmi (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.132/2003.132_web.jpg) |
+| `kg-vishnu-2003-134-a.jpg` | Cleveland Museum of Art, Rama and Sita enthroned (recto), from a Kalighat album (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.134.a/2003.134.a_web.jpg) |
+| `kg-vishnu-2003-152.jpg` | Cleveland Museum of Art, Rama and Sita enthroned with Lakshmana and Hanuman attending, from a Kalighat album (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.152/2003.152_web.jpg) |
 
 ## Código de terceiros / Third-party code
 
