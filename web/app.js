@@ -3086,7 +3086,7 @@ const sigMode = makePsy(`
     // cada coluna brilha com uma faixa do som
     m *= 0.55 + 1.1 * fft(h2(vec2(cell.x, a)) * 0.6 + 0.02);
     vec3 colr = uv3(0.08 + b * 0.35);
-    return (colr * (0.5 + uBeat * 0.35) + vec3(1.0) * hot * (0.3 + uBeat * 0.9)) * m * life;
+    return (colr * (0.5 + uBeat * 0.35) + vec3(1.0) * hot * (0.15 + uHigh * 1.6)) * m * life;
   }
   vec3 nrm(vec3 p){
     vec2 e = vec2(0.003, 0.0);
@@ -3196,7 +3196,8 @@ const croMode = makePsy(`
     ro.xz = ry * ro.xz;
     rd.xz = ry * rd.xz;
     // fundo: preto, com linhas de laser varrendo
-    vec3 col = uv3(0.6) * smoothstep(0.496, 0.5, abs(fract(uv.y * 3.0 - uTravel * 0.05) - 0.5)) * 0.25;
+    // kick: as linhas de laser do fundo acendem (as gotas continuam pesadas)
+    vec3 col = uv3(0.6) * smoothstep(0.496, 0.5, abs(fract(uv.y * 3.0 - uTravel * 0.05) - 0.5)) * (0.2 + uBeat * 0.7);
     col += uv3(0.1) * smoothstep(0.003, 0.0, abs(uv.x - sin(uTravel * 0.08) * 0.8)) * 0.2;
     float t = march(ro, rd, 56);
     if (t > 0.0) {
@@ -3214,6 +3215,8 @@ const croMode = makePsy(`
       float ao = clamp(map(p + n * 0.25) / 0.25, 0.0, 1.0);
       float fres = pow(1.0 - max(0.0, dot(-rd, n)), 4.0);
       col = refl * (0.9 + 0.1 * fres) * (0.55 + 0.45 * ao);
+      // agudos: a borda do metal pega um fio de cor da paleta
+      col += uv3(0.3) * fres * uHigh * 1.4;
     }
     col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.3);
     gl_FragColor = vec4(col, 1.0);
@@ -3298,7 +3301,7 @@ const mahMode = makePsy(`
         // florzinhas nos nós da treliça
         vec2 g = fract(q * f) - 0.5;
         float bud = smoothstep(0.1, 0.06, length(g)) * step(0.5, mh(id + floor(q.x * f) * 3.0 + floor(q.y * f)));
-        vec3 wall = c1 * 0.03 + c1 * lines * (0.35 + amp * 1.1) + c2 * (frame * (1.1 + uBeat * 0.8) + frieze * 0.6 + bud * (0.5 + amp));
+        vec3 wall = c1 * 0.03 + c1 * lines * (0.35 + amp * 1.1) + c2 * (frame * (1.1 + uBeat * 0.8) + frieze * 0.6 + bud * (0.4 + amp + uHigh * 1.3));
         col += T * wall * fog * near;
         T *= 1.0 - near;
         if (T < 0.02) break;
@@ -3651,6 +3654,8 @@ const kalMode = makePsy(`
     vec3 duo = mix(uv3(0.62) * 0.95, uv3(0.08) * 1.3, dt) * (0.75 + 0.6 * dl);
     col = mix(col, duo, 0.66);
     col *= 1.12 + uBeat * 0.1;
+    // agudos: as joias e as partes claras ganham brilho
+    col += col * smoothstep(0.55, 0.9, dl) * uHigh * 0.9;
     // a tinta do arco de fogo vai por cima de tudo, com a cor original da chama
     if (fireGate > 0.0) {
       vec4 sp = fireSprite(firePick, fireUV);
@@ -3727,7 +3732,8 @@ const omMode = makePsy(`
     float grain = smoothstep(0.5, 0.15, length(gf)) * step(gh, pile * 1.1) * (0.5 + 0.5 * oh2(gid + 9.0)) * (0.5 + 0.7 * pile);
     grain += pile * pile * 0.35;
     vec3 sandC = mix(vec3(1.0, 0.82, 0.55), uv3(0.55 + r * 0.25), 0.5);
-    vec3 col = sandC * grain * (0.35 + uMid * 0.4 + uBeat * 0.15);
+    // os grãos do alto do monte faíscam com os agudos
+    vec3 col = sandC * grain * (0.35 + uMid * 0.4 + uBeat * 0.1 + pile * uHigh * 0.7);
     // ecos do Om: o contorno se repete pra fora, em linha fina
     for (int k = 0; k < 4; k++) {
       float ph = fract(uTravel * 0.045 + float(k) * 0.25);
@@ -4082,7 +4088,7 @@ const mtaMode = makePsy(`
     col = clamp(mix(col, irid, m * 0.3), 0.0, 1.0);
     // o musgo acende com os agudos
     float moss = smoothstep(0.05, 0.3, col.g - max(col.r, col.b));
-    col += col * moss * uEn * 0.35;
+    col += col * moss * (uEn * 0.3 + uHigh * 0.9);
     // contraste e cor cheia, sem lavar
     // o verde nunca estoura: o brilho alto é comprimido antes do contraste
     col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.5) * 1.3;
@@ -4139,7 +4145,7 @@ const budMode = makePsy(`
     vec3 gold = vec3(1.0, 0.6, 0.12) * pow(lc, 1.35) * 1.25 + vec3(1.0, 0.88, 0.55) * pow(lc, 5.0) * 0.55;
     c = mix(c * vec3(0.1, 0.07, 0.06) * lc, gold, warm) * e.x * e.y;
     // brilho que corre pelo metal
-    c += vec3(1.0, 0.85, 0.5) * warm * pow(l, 3.0) * pow(max(0.0, sin(p.y * 7.0 - p.x * 3.0 + uTime * 0.9)), 6.0) * 0.5;
+    c += vec3(1.0, 0.85, 0.5) * warm * pow(l, 3.0) * pow(max(0.0, sin(p.y * 7.0 - p.x * 3.0 + uTime * 0.9)), 6.0) * (0.25 + uHigh * 1.6);
     return c;
   }
   void main(){
@@ -4422,6 +4428,8 @@ const gotMode = makePsy(`
     }
     col += roseOf(uRose, uRoseAsp, rc, 2.4, -rsp * 0.6) * 0.07 * (0.6 + uEn);
     col += r1 * r1 * (0.26 + uEn * 0.5);
+    // agudos: os cacos mais claros do vitral faíscam
+    col += r1 * r1 * r1 * uHigh * 1.1;
     // luz colorida vazando da rosácea em raios
     float beams = pow(max(0.0, sin((ra + rsp) * 16.0)), 10.0) * smoothstep(0.5, 0.7, rr) * exp(-rr * 1.6);
     col += uv3(ra * 0.25 + 0.2) * beams * (0.15 + uEn * 0.5);
@@ -4446,7 +4454,8 @@ const gotMode = makePsy(`
     // o que é sombra funda na pedra (portais, janelas) acende por dentro com a música
     float win = smoothstep(0.13, 0.04, f.r);
     float band = fft(0.03 + fract(uv.y * 1.7 + 0.5) * 0.5);
-    stone += uv3(uv.y * 0.6 + 0.1) * win * (0.05 + band * 0.55);
+    // kick: as janelas da catedral acendem por dentro
+    stone += uv3(uv.y * 0.6 + 0.1) * win * (0.05 + band * 0.55 + uBeat * 0.4);
     col = mix(col, stone, f.a);
     // névoa no chão subindo pelas bases
     float gf = smoothstep(-0.2, -0.5, uv.y) * (0.4 + 0.6 * gn(vec2(uv.x * 3.0 + uTime * 0.05, uv.y * 6.0 - uTime * 0.08)));
@@ -4531,7 +4540,9 @@ const triMode = makePsy(`
       float gd = glyph(f, cy * 13.0 + bid * 7.0 + floor(uGl + th2(vec2(bid, cy)) * 4.0) * 3.0);
       float stroke = smoothstep(0.085, 0.07, gd) * step(0.0, f.x) * step(f.x, 1.0);
       float amp = fft(th2(vec2(bid, cy)) * 0.6 + 0.02);
-      col = mix(ink, red * (0.55 + amp * 0.9 + uBeat * 0.15), stroke);
+      col = mix(ink, red * (0.55 + amp * 0.9), stroke);
+      // agudos: um fio claro corre pela borda de cada runa
+      col += bone * smoothstep(0.014, 0.0, abs(gd - 0.076)) * step(0.0, f.x) * step(f.x, 1.0) * uHigh * 1.5;
     } else {
       // labirinto: quadrados dentro de quadrados, com uma porta em cada volta
       vec2 f = vec2(bf, fract(sy)) - 0.5;
@@ -4559,6 +4570,7 @@ const triMode = makePsy(`
         float amp = fft(th1(id) * 0.6 + 0.02);
         vec3 bead = gold * (0.45 + 0.55 * smoothstep(0.42, 0.0, length(f - vec2(-0.1, 0.12)))) * (0.6 + amp * 0.9);
         bead = mix(bead, red * (0.6 + amp), smoothstep(0.17, 0.14, r));
+        bead += vec3(1.0, 0.95, 0.8) * smoothstep(0.1, 0.0, length(f - vec2(-0.14, 0.16))) * uHigh * 1.3;
         col = mix(col, ink, smoothstep(0.75, 0.7, abs(q.y)) * 0.85);
         col = mix(col, bead, smoothstep(0.42, 0.4, r));
         col = mix(col, ink, smoothstep(0.03, 0.0, abs(r - 0.42)));
@@ -4580,7 +4592,8 @@ const triMode = makePsy(`
       float sec = sa / (2.0 * PI) * N;
       float sid = floor(sec), sf = fract(sec) - 0.5;
       float R0 = 0.27;
-      float L = 0.11 + 0.16 * fft(th1(sid + 5.0 + fcr * 9.0) * 0.5 + 0.02) + uEn * 0.07;
+      // kick: só a coroa da frente dá um bote pra fora
+      float L = 0.11 + 0.16 * fft(th1(sid + 5.0 + fcr * 9.0) * 0.5 + 0.02) + uEn * 0.07 + uBeat * 0.05 * fcr;
       float rho = sr - R0;
       float along = clamp(rho / L, 0.0, 1.0);
       float halfW = 0.021 * (1.0 - along);
@@ -4674,7 +4687,8 @@ const ireMode = makePsy(`
     float sec = uv.x * n + seed * 3.7;
     float tid = floor(sec);
     float amp = fft(ih1(tid + seed) * 0.6 + 0.02);
-    float hgt = hMax * (0.55 + 0.3 * sin(tid * 2.4 + uTime * 1.2 + seed) + amp * 0.5);
+    // kick: as chamas dão um salto
+    float hgt = hMax * (0.55 + 0.3 * sin(tid * 2.4 + uTime * 1.2 + seed) + amp * 0.5 + uBeat * 0.22);
     float fy = (uv.y - baseY) / max(hgt, 0.01);
     if (fy < 0.0 || fy > 1.0) return vec4(0.0);
     float fx = fract(sec);
@@ -4731,7 +4745,8 @@ const ireMode = makePsy(`
       }
       float amp = fft(ih1(bid) * 0.6 + 0.02);
       float arcs = smoothstep(0.12, 0.04, abs(fract(best * 3.0 + 0.5) - 0.5));
-      vec3 wave = mix(indigo * (1.4 + amp * 2.2), bone * (0.75 + amp * 0.4), arcs);
+      // a espuma das ondas (os arcos claros) acende com os agudos
+      vec3 wave = mix(indigo * (1.4 + amp * 2.2), bone * (0.6 + amp * 0.35 + uHigh * 0.85), arcs);
       wave = mix(wave, ink, smoothstep(0.93, 1.0, best));
       col = mix(col, wave, smoothstep(-0.05, -0.09, uv.y));
     }
@@ -4866,6 +4881,8 @@ const ferMode = makePsy(`
     // furta-cor: aparece onde derrete, seguindo o desenho do pelo e o quanto escorreu
     vec3 ir = thin(lum * 1.6 + d1 * 1.3 + fn(uvm * 6.0 + uTime * 0.05) * 0.8 + uTime * 0.03);
     ir = mix(ir, uv3(lum + d1), 0.3);
+    // agudos acendem o furta-cor; sem agudo ele fica mais fundo
+    ir *= 0.75 + uHigh * 0.9;
     return mix(a, a * 0.35 + ir * (0.2 + lum * 1.25), M * (0.55 + 0.35 * smoothstep(0.0, 0.3, abs(d1))));
   }
   void main(){
@@ -4882,6 +4899,8 @@ const ferMode = makePsy(`
       vec2 rp = vec2(p.x, 2.0 * wl / (1.05 + 0.03 * sin(uTime * 0.05)) - p.y);
       // ondas: mais largas quanto mais perto de nós
       rp.x += (0.004 + dep * 0.06) * sin(dep * (90.0 - dep * 80.0) - uTime * 2.2) * (0.6 + uEn);
+      // kick: uma onda só corre pela água, da margem pra nós
+      rp.x += 0.03 * uRippleA * sin((dep - uRipple * 0.035) * 70.0) * exp(-abs(dep - uRipple * 0.035) * 14.0);
       rp.y += dep * 0.25 + 0.01 * sin(uv.x * 30.0 + uTime * 1.3);
       vec2 ruv = vec2(uv.x, 2.0 * wl - uv.y);
       col = scene(rp, ruv);
@@ -4969,7 +4988,7 @@ const surMode = makePsy(`
         vec2 wp = vec2(q.x, -q.y) * 1.6 + c * 0.5 + vec2(0.0, sin(uTime * 0.05 + fi) * 0.2);
         vec3 w = img(uB, uAspB, wp, -pan);
         // reflexo de vidro atravessando
-        w += vec3(1.0) * smoothstep(0.03, 0.0, abs(q.x + q.y * 0.6 - sin(uTime * 0.4 + fi * 2.0) * size * 2.0)) * 0.18;
+        w += vec3(1.0) * smoothstep(0.03, 0.0, abs(q.x + q.y * 0.6 - sin(uTime * 0.4 + fi * 2.0) * size * 2.0)) * (0.08 + uHigh * 0.6);
         col = mix(col, w, smoothstep(0.0, -px, sd));
         // moldura dourada com fio preto
         float fr = smoothstep(0.014, 0.012, sd) * smoothstep(-0.002, 0.0, sd);
@@ -4980,7 +4999,8 @@ const surMode = makePsy(`
     // cubo de vidro girando: a silhueta dele é outra janela pro outro mundo
     {
       vec2 c = vec2(cos(uTime * 0.05) * 0.5, 0.18 + sin(uTime * 0.08) * 0.14);
-      float s = 0.13 * (1.0 + fft(0.5) * 0.3);
+      // kick: só o cubo de vidro incha
+      float s = 0.13 * (1.0 + fft(0.5) * 0.3 + uBeat * 0.12);
       float ay = uTime * 0.23, ax = 0.6 + sin(uTime * 0.13) * 0.3;
       // os três eixos do cubo girado, vistos de frente
       vec3 ex = vec3(cos(ay), 0.0, -sin(ay)), ez = vec3(sin(ay), 0.0, cos(ay)), ey = vec3(0.0, 1.0, 0.0);
@@ -5332,7 +5352,8 @@ const devMode = makePsy(`
     float hr = length(hc);
     float arcs = smoothstep(0.0, 0.25, hc.y + 0.35) * smoothstep(1.3, 0.3, hr);
     col = mix(col, uv3(hr * 1.8 - uTravel * 0.012) * (0.55 + uEn * 0.5), arcs * 0.55 * (0.6 + 0.4 * sin(hr * 40.0 - uTravel * 0.2)));
-    col += uv3(0.1) * exp(-hr * 3.2) * (0.35 + uEn * 0.5);
+    // kick: só a auréola atrás da cabeça dá um sopro
+    col += uv3(0.1) * exp(-hr * (3.2 - uBeat * 0.7)) * (0.35 + uEn * 0.5 + uBeat * 0.25);
     if (uHas > 0.5) {
       // as duas figuras dos lados, espelhadas uma da outra
       for (int sd = 0; sd < 2; sd++) {
@@ -5356,7 +5377,8 @@ const devMode = makePsy(`
         a = mix(a, b, m); h1 = mix(h1, hb, m); h2 = mix(h2, hb, m);
       }
       vec3 neon = mix(uv3(0.1), vec3(0.4, 1.0, 0.4), 0.35);
-      col += neon * h1 * (1.0 - a.a) * (0.7 + uBeat * 0.7) + vec3(1.0) * h2 * (1.0 - a.a) * 0.5;
+      // o contorno largo segue o corpo da música; o fio branco fino acende com os agudos
+      col += neon * h1 * (1.0 - a.a) * (0.75 + uEn * 0.5) + vec3(1.0) * h2 * (1.0 - a.a) * (0.2 + uHigh * 1.5);
       col = mix(col, a.rgb, a.a);
     }
     // o Om de ouro lá em cima
@@ -5367,7 +5389,7 @@ const devMode = makePsy(`
       vec3 gold = vec3(1.0, 0.72, 0.22) * (0.65 + 0.45 * sin(op.y * 14.0 - op.x * 6.0 + uTime * 1.3));
       col = mix(col, vec3(0.0), smoothstep(0.15, 0.42, v) * 0.8);
       col = mix(col, gold, fill);
-      col += vec3(1.0, 0.9, 0.6) * smoothstep(0.07, 0.0, abs(v - 0.5)) * 0.5;
+      col += vec3(1.0, 0.9, 0.6) * smoothstep(0.07, 0.0, abs(v - 0.5)) * (0.3 + uHigh * 1.2);
     }
     // tribais pretos nas laterais, com o neon contornando
     for (int sd = 0; sd < 2; sd++) {
