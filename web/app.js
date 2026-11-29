@@ -447,7 +447,12 @@ async function initAudio() {
 }
 async function startAnalysers(stream, label) {
   const ac = new AudioContext();
-  await ac.resume();
+  // navegadores de computador (Safari, Firefox) só liberam o áudio depois de um gesto:
+  // não trava a abertura esperando, e acorda no primeiro toque ou tecla
+  ac.resume().catch(() => {});
+  const wake = () => { if (ac.state === "suspended") ac.resume().catch(() => {}); };
+  addEventListener("keydown", wake);
+  addEventListener("pointerdown", wake);
   const src = ac.createMediaStreamSource(stream);
   analyser = ac.createAnalyser();
   analyser.fftSize = 2048;
@@ -5622,10 +5627,10 @@ if (IS_TOUCH) {
   });
   // a abertura fala de teclas; no celular vale o toque
   const parts = onboard.firstElementChild ? onboard.firstElementChild.children : [];
-  if (parts[2]) parts[2].style.display = "none";
-  if (parts[3]) {
-    parts[3].style.cssText = "margin-top: 28px; line-height: 1.9; opacity: 0.85;";
-    parts[3].innerHTML = "toque para começar<br/>permita o microfone<br/>arraste pro lado pra trocar de visual";
+  if (parts[1]) parts[1].style.display = "none";
+  if (parts[2]) {
+    parts[2].style.cssText = "margin-top: 28px; line-height: 1.9; opacity: 0.85;";
+    parts[2].innerHTML = "toque para começar<br/>permita o microfone<br/>arraste pro lado pra trocar de visual";
   }
   onboard.style.display = "flex";
 }
