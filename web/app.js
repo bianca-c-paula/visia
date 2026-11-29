@@ -83,7 +83,7 @@ setPalette(0);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
-const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N"];
+const HUD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "Z", "X", "V", "B", "N", "Y"];
 let hudHtml = "";
 // log: app do Mac (WKWebView) ou do Windows (Electron, via preload)
 const IS_ELECTRON = Boolean(window.visia && window.visia.platform === "electron");
@@ -1647,7 +1647,7 @@ const totMode = makePsy(`
     return vec3(line, fill, white);
   }
   vec3 cellCol(vec2 p, float sd){
-    float S = 0.06;
+    float S = 0.072;
     vec2 cid = floor(p / S);
     vec2 cc = (cid + 0.5) * S;
     if (!inTotem(cc, sd)) return vec3(-1.0);
@@ -1664,7 +1664,7 @@ const totMode = makePsy(`
     pc.x += rowSel * (h1(vec2(cid.y + 9.0, sd)) > 0.5 ? 1.0 : -1.0) * uSlide * S;
     pc.y += colSel * (h1(vec2(cid.x, sd + 2.0)) > 0.5 ? 1.0 : -1.0) * uSlide * S;
     float hs = h1(floor(pc / S) + sd * 13.7);
-    float n = hs < 0.35 ? 1.0 : (hs < 0.8 ? 2.0 : 4.0);
+    float n = hs < 0.5 ? 1.0 : (hs < 0.93 ? 2.0 : 4.0);
     vec2 sp = pc / S * n;
     vec2 sid = floor(sp);
     vec2 q = fract(sp) - 0.5;
@@ -1687,7 +1687,9 @@ const totMode = makePsy(`
       vec4 wj = wedjat(qw * 1.12 + vec2(0.0, -0.05), 1.0 - 0.9 * live * uBeat, 0.045, 0.034);
       g = vec3(wj.x, (wj.y - wj.z) * 1.6, 0.0) * step(max(abs(q0.x), abs(q0.y)), 0.46);
     }
-    vec3 ca = uv3(hid + sd * 0.13), cb = uv3(hid * 1.7 + 0.4 + sd * 0.13);
+    // cada altura do corpo tem sua família de cor (cabeça, tronco, pernas), com pouca variação
+    float zone = ynC * 0.55 + sd * 0.13;
+    vec3 ca = uv3(zone + hid * 0.07), cb = uv3(zone + 0.12 + hid * 0.1);
     float d = max(abs(q.x), abs(q.y));
     vec3 col = ca * 0.045 + cb * g.x * 0.95 + ca * g.y * 0.5 + vec3(0.9) * g.z;
     col *= 1.0 - step(0.45, d);
@@ -2064,7 +2066,7 @@ function addImage(url) {
         return;
       }
       // pintura colorida (Kalighat): aparece com as cores originais e tem preferência
-      tx.userData.paint = name.startsWith("kg-") || /kalighat/.test(name) ? 1 : 0;
+      tx.userData.paint = name.startsWith("kg-") || /kalighat|lakshmi-2003-132|saraswati-2003-150/.test(name) ? 1 : 0;
       try {
         Object.assign(tx.userData, analyzeBg(tx.image));
       } catch {
@@ -2149,6 +2151,8 @@ const TU = {
   uSkyTex: { value: null },
   uHasSky: { value: 0 },
   uSkyAspect: { value: 1 },
+  uHead: { value: new THREE.Vector2(0, 0.2) },
+  uHeadR: { value: 0.1 },
   uBgTex: { value: 0 },
   uPaperTex: { value: 4 },
   uRes: { value: new THREE.Vector2(innerWidth, innerHeight) },
@@ -2195,7 +2199,7 @@ const T_PAL = `
             tuv = (tuv - 0.5) / (1.05 + 0.03 * sin(uFlow * 0.05)) + 0.5;
             vec3 im = texture2D(uSkyTex, tuv).rgb;
             float l = dot(im, vec3(0.299, 0.587, 0.114));
-            col = mix(col, mix(uC0 * 0.03, uC3 * 0.3, l) + im * 0.08, 0.85);
+            col = mix(col, mix(uC0 * 0.02, uC3 * 0.12, l) + im * 0.03, 0.85);
           }
           vec2 q = uv - vec2(0.0, 0.12);
           float r = length(q);
@@ -2257,6 +2261,7 @@ const cardFace = new THREE.Mesh(
       uniform float uTime; uniform float uFlow; uniform float uBeat; uniform float uBass; uniform float uMid; uniform float uHigh;
       uniform float uRing; uniform float uBlink; uniform float uSky; uniform float uMotif;
       uniform sampler2D uSkyTex; uniform float uHasSky; uniform float uSkyAspect; uniform float uPaperTex;
+      uniform vec2 uHead; uniform float uHeadR;
       varying vec2 vUv;
       ${T_PAL}
       ${TEX_LIB}
@@ -2366,6 +2371,14 @@ const cardFace = new THREE.Mesh(
             float st = smoothstep(0.08, 0.0, length(cg - sp)) * step(0.6, hh);
             sky += gold * st * (0.6 + uHigh * 1.5);
           }
+          // auréola atrás da cabeça: disco, anel de pétalas e raios finos
+          vec2 hh2 = p - uHead;
+          float hl = length(hh2), hang = atan(hh2.y, hh2.x);
+          float pa2 = abs(fract(hang * 16.0 / (2.0 * PI)) - 0.5) * 2.0;
+          float prr = uHeadR * (0.86 + 0.14 * (1.0 - pa2 * pa2)) * (1.0 + uBass * 0.06);
+          sky += gold * (ln(hl - prr, 0.0016) + ln(hl - uHeadR * 0.82, 0.0012) * 0.7 + ln(hl - uHeadR * 1.12, 0.001) * 0.5) * (0.9 + uBeat * 0.6);
+          sky += gold * pow(max(0.0, sin(hang * 24.0 + uFlow * 0.3)), 16.0) * smoothstep(uHeadR * 2.2, uHeadR * 1.15, hl) * step(uHeadR * 1.15, hl) * 0.35;
+          sky += uC3 * exp(-hl / uHeadR * 1.6) * (0.25 + uBass * 0.2);
           // aura atrás da figura + anel que expande na batida
           vec2 fa = p - vec2(0.0, -0.08);
           float fr = length(fa);
@@ -2387,6 +2400,13 @@ const cardFace = new THREE.Mesh(
         col += gold * ln(body + 0.004, 0.0015) * 0.5;
         // painéis do numeral e do nome
         col += gold * (ln(p.y - 0.395, 0.0012) + ln(p.y + 0.37, 0.0012)) * step(abs(p.x), 0.255);
+        // faixa ornamental entre as duas molduras: losangos correndo
+        float inBand = step(0.0, b0) * step(body, -0.006);
+        vec2 bd = vec2(abs(p.x) > 0.265 ? p.y : p.x, 0.0);
+        float dia = abs(fract(bd.x * 26.0 + uFlow * 0.05) - 0.5);
+        col += gold * smoothstep(0.2, 0.1, dia) * inBand * (0.35 + uBeat * 0.5);
+        // segunda linha do arco, por dentro
+        col += gold * ln(da + 0.018, 0.0009) * 0.5;
         // ornamentos nos cantos
         vec2 cc = abs(p) - vec2(0.235, 0.445);
         col += gold * (ln(length(cc) - 0.016, 0.0015) + smoothstep(0.006, 0.004, length(cc)));
@@ -2413,7 +2433,7 @@ const FIG_FRAG = `
     vec3 c = uTreat > 1.5
       ? tx.rgb * 1.05
       : uTreat < 0.5
-      ? mix(uA * 0.06, uB * 0.95, smoothstep(0.05, 0.9, l))
+      ? mix(uA * 0.1, uB * 1.5, smoothstep(0.0, 0.7, l)) + vec3(1.0, 0.95, 0.85) * pow(l, 4.0) * 0.5
       : mix(vec3(l0), tx.rgb, 1.3) * (0.55 + 0.6 * l) / max(0.25, l0 + 0.15) * 0.5;
     c *= 1.0 + uGlow * 0.35;
     gl_FragColor = vec4(c, a * uAlpha);
@@ -2539,17 +2559,22 @@ function tarotDeal(force) {
   TU.uHasSky.value = skyTx ? 1 : 0;
   TU.uSkyAspect.value = skyTx ? skyTx.userData.aspect : 1;
   const ftx = pickFrom(figTag);
-  setFig(fig, ftx, Math.random() < 0.55 ? 0 : 1);
+  setFig(fig, ftx, 0);
   fig.u.uA.value.copy(cols[0]);
   fig.u.uB.value.copy(cols[3]);
   const fa = ftx ? ftx.userData.aspect : 0.7;
-  const fh = CARD_H * 0.5;
-  fig.mesh.scale.set(Math.min(fh * fa, CARD_W * 0.8), Math.min(fh * fa, CARD_W * 0.8) / fa, 1);
-  fig.mesh.position.set(0, -CARD_H * 0.08, 0);
+  const fh = CARD_H * 0.6;
+  const fw = Math.min(fh * fa, CARD_W * 0.7);
+  fig.mesh.scale.set(fw, fw / fa, 1);
+  fig.mesh.position.set(0, -CARD_H * 0.07, 0);
+  // auréola: atrás da cabeça da figura (topo da silhueta), em coordenadas da carta
+  const lmTop = ftx && ftx.userData.lm ? ftx.userData.lm.top : [0.5, 0.92];
+  TU.uHead.value.set(((lmTop[0] - 0.5) * fw) / CARD_H, (-CARD_H * 0.07 + (lmTop[1] - 0.5 - 0.07) * (fw / fa)) / CARD_H);
+  TU.uHeadR.value = Math.min(0.2, ((fw / fa) * 0.24) / CARD_H);
   fig.flip = num === "XII";
   const ctx = pickFrom("creature");
   for (const [F, side] of [[crL, -1], [crR, 1]]) {
-    setFig(F, ctx, 0);
+    setFig(F, null, 0);
     F.u.uA.value.copy(cols[1]);
     F.u.uB.value.copy(cols[2]);
     const ca = ctx ? ctx.userData.aspect : 0.7;
@@ -2588,8 +2613,9 @@ const lotMode = makePsy(`
     ro.xz = ry * ro.xz;
     rd.xz = ry * rd.xz;
     vec3 col = vec3(0.0);
+    // de fora pra dentro: as pétalas de dentro cobrem as de fora
     for (int k = 0; k < 7; k++) {
-      float fk = float(k);
+      float fk = 6.0 - float(k);
       // inclinação própria de cada anel
       float ax = sin(uTravel * 0.11 + fk * 0.9) * (0.06 + 1.1 * uTilt);
       float ay = cos(uTravel * 0.085 + fk * 1.3) * (0.06 + 1.1 * uTilt);
@@ -2610,20 +2636,25 @@ const lotMode = makePsy(`
         float sg = 2.0 * PI / N;
         a += mod(fk, 2.0) * sg * 0.5;
         float aa = abs(mod(a, sg) - sg * 0.5) / (sg * 0.5);
-        float r0 = 0.12 + fk * 0.17;
-        float w = 0.15 + 0.05 * uBeat;
+        float r0 = 0.1 + fk * 0.16;
+        float len = (0.27 + 0.05 * uBeat) * (0.9 + fk * 0.05);
         float amp = fft(0.03 + fk * 0.08);
-        // pétala em arco pontudo: contorno, nervura do meio, base e ponto na ponta
-        // pétala de lótus: ponta fina, lados cheios
-        float tip = r0 + w * (1.0 - aa) * (1.0 + 0.75 * aa) * (0.85 + amp * 0.6);
-        float d = r - tip;
-        float line = exp(-abs(d) * 85.0) + exp(-abs(r - r0) * 130.0) * 0.6;
-        float vein = exp(-aa * 26.0) * step(r0, r) * step(r, tip) * 0.5;
-        float fill = smoothstep(0.0, -0.03, d) * step(r0, r) * 0.1;
-        float dotp = exp(-length(vec2(aa * 0.12, r - (r0 + w * 1.12))) * 70.0);
+        // pétala de lótus: base estreita, barriga larga, ponta fina.
+        // u = posição ao longo da pétala (0 base, 1 ponta); a largura segue um seno torto
+        float u = (r - r0) / len;
+        float shape = u > 0.0 && u < 1.0 ? pow(sin(PI * pow(u, 0.62)), 0.75) * 0.96 : 0.0;
+        float inside = step(aa, shape) * step(0.0, u) * step(u, 1.0);
+        float edge = smoothstep(0.1, 0.0, abs(aa - shape)) * step(0.02, u) * step(u, 1.0);
+        // nervuras finas acompanhando o comprimento, mais a nervura do meio
+        float sv = shape > 0.01 ? aa / shape : 1.0;
+        float veins = pow(abs(cos(sv * PI * 3.0)), 24.0) * 0.35 + exp(-aa * 30.0) * 0.6;
         float fade = 1.0 / (1.0 + tt * tt * 0.06);
         float back = den > 0.0 ? 1.0 : 0.55;
-        col += uv3(fk * 0.14 + uTime * 0.02) * (line + vein + fill + dotp) * (0.45 + amp * 1.7) * fade * back;
+        vec3 pc = uv3(fk * 0.11 + uTime * 0.02);
+        // cor mais clara na base, cheia na ponta; a pétala de cima cobre a de baixo
+        vec3 body = mix(pc * 0.12 + vec3(0.1), pc * 0.55, smoothstep(0.1, 0.95, u)) * (0.6 + amp * 1.1) + pc * veins * (0.25 + amp);
+        col = mix(col, body * fade * back, inside * 0.88);
+        col += pc * edge * (0.75 + amp * 1.3) * fade * back;
       }
     }
     // miolo do lótus: disco com sementes em anel
@@ -2659,78 +2690,96 @@ const horMode = makePsy(`
     f = f * f * (3.0 - 2.0 * f);
     return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y);
   }
+  uniform sampler2D uHor;
+  // o símbolo clássico, lido do desenho: (traço, branco do olho, pupila). Espelhado = olho esquerdo
+  vec3 hor(vec2 q, float sc){
+    vec2 t = q / vec2(sc, sc / 1.356) + 0.5;
+    t.x = 1.0 - t.x;
+    if (t.x < 0.0 || t.x > 1.0 || t.y < 0.0 || t.y > 1.0) return vec3(0.0);
+    return texture2D(uHor, t).rgb;
+  }
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-    // tudo treme e ondula com o grave: nada de traço limpinho
-    uv += 0.012 * (0.3 + uBass) * vec2(sin(uv.y * 14.0 + uTime * 2.3), cos(uv.x * 11.0 - uTime * 1.9));
     float r = length(uv);
     float a = atan(uv.y, uv.x);
     vec3 col = vec3(0.0);
-    // túnel: 8 olhos por anel, pintados cheios (não só contorno)
+    vec3 GOLD = vec3(1.0, 0.78, 0.3);
+    vec3 NIGHT = vec3(0.01, 0.03, 0.1);
+    // túnel: 8 olhos por anel, firmes; a luz corre o anel a cada batida
     float N = 8.0;
     float lnS = 2.0 * PI / N;
-    float lr = log(max(r, 0.0001)) / lnS - uTravel * 0.11;
+    float lr = log(max(r, 0.0001)) / lnS - uTravel * 0.09;
     float ring = floor(lr);
     float par = mod(ring, 2.0);
-    float ang = a / (2.0 * PI) * N + par * 0.5 + uSpin * 0.12 * (par * 2.0 - 1.0);
+    float ang = a / (2.0 * PI) * N + par * 0.5 + uSpin * 0.08 * (par * 2.0 - 1.0);
     float ci = floor(ang);
     vec2 q = vec2(fract(ang) - 0.5, fract(lr) - 0.5);
     if (par > 0.5) q.x = -q.x;
-    // borda roída, de pedra/tinta
-    q += (vec2(hn(q * 34.0 + ring), hn(q * 34.0 + 7.7 + ci)) - 0.5) * 0.02;
+    vec3 e = hor(q, 0.92);
     float chase = mod(ci - uChaseN - ring * 3.0, N);
-    float blink = uBeat * step(chase, 1.5) + pow(max(0.0, sin(uTime * 0.8 + hh(vec2(ci, ring)) * 40.0)), 40.0);
-    vec4 e = wedjat(q * 1.08, 1.0 - 0.92 * clamp(blink, 0.0, 1.0), 0.04 + 0.02 * uBeat, 0.026);
-    float fade = smoothstep(0.3, 0.42, r) * smoothstep(1.4, 0.85, r);
-    float amp = fft(fract(abs(ring) * 0.137) * 0.5 + 0.02);
     float lit = step(chase, 0.5) * uBeat;
-    vec3 c1 = uv3(ring * 0.13 + uTime * 0.02), c2 = uv3(ring * 0.13 + 0.45);
-    // branco do olho: cor chapada; íris com fibras; pupila preta
-    vec2 ipq = q * 1.08 - vec2(0.0, 0.04);
-    float fib = 0.6 + 0.4 * sin(atan(ipq.y, ipq.x) * 18.0);
-    vec3 fillc = c2 * 0.22 * e.w;
-    fillc = mix(fillc, c1 * fib * 0.9, e.y);
-    fillc = mix(fillc, vec3(0.0), e.z);
-    col += fillc * (0.6 + amp * 1.2) * fade;
-    col = mix(col, c1 * (0.7 + amp * 0.8 + lit * 1.0), e.x * fade);
-    // olho central: enorme, vivo
-    float sc = 0.74 * (1.0 + uBass * 0.07);
-    vec2 cq = rot(sin(uTime * 0.3) * 0.06) * uv / sc;
-    cq += (vec2(hn(cq * 30.0 + uTime * 0.5), hn(cq * 30.0 + 9.1)) - 0.5) * 0.014;
-    float open = 1.0 - 0.95 * uBlinkC;
-    float pr = 0.03 + 0.035 * uPupil;
-    vec4 ce = wedjat(cq, open, pr, 0.024);
-    // disco preto atrás, pra ele se destacar do túnel
-    col *= smoothstep(0.24, 0.36, r);
-    // ondas de choque: o contorno do olho se expande e some, no pulso
+    float fade = smoothstep(0.34, 0.46, r) * smoothstep(1.4, 0.85, r);
+    float amp = fft(fract(abs(ring) * 0.137) * 0.5 + 0.02);
+    vec3 c1 = mix(GOLD, uv3(ring * 0.13), 0.45);
+    col += NIGHT * 2.0 * e.g * fade;
+    col = mix(col, c1 * (0.5 + amp * 0.7 + lit * 1.2), e.r * fade);
+    col = mix(col, vec3(0.0), e.b * fade);
+    // olho central: grande, parado, respirando de leve
+    vec2 cq = uv / (1.0 + uBass * 0.03);
+    // disco escuro atrás, pra ele se destacar do túnel
+    col *= smoothstep(0.3, 0.42, r);
+    // ondas: o símbolo inteiro se expande e some, no pulso
     for (int k = 0; k < 3; k++) {
-      float ph = fract(uTravel * 0.05 + float(k) / 3.0);
-      vec4 g = wedjat(cq / (1.0 + ph * 0.9), open, pr, 0.016);
-      col += uv3(0.2 + float(k) * 0.2) * g.x * (1.0 - ph) * 0.2;
+      float ph = fract(uTravel * 0.04 + float(k) / 3.0);
+      col += mix(GOLD, uv3(0.2 + float(k) * 0.2), 0.5) * hor(cq / (1.0 + ph * 0.9), 0.72).r * (1.0 - ph) * (1.0 - ph) * 0.14;
     }
-    // branco do olho: padrão psicodélico escorrendo
-    vec2 w2 = cq * 9.0;
-    w2 += 0.6 * vec2(sin(w2.y * 1.3 + uTime), cos(w2.x * 1.1 - uTime * 0.8));
-    vec3 sclera = uv3(sin(w2.x) * 0.25 + sin(w2.y) * 0.25 + uTime * 0.05) * (0.12 + 0.2 * step(0.0, sin((w2.x + w2.y) * 2.0)));
-    // íris: fibras de fogo + anel quente
-    vec2 ip = cq - vec2(0.0, mix(0.02, 0.075, open));
-    float ia = atan(ip.y, ip.x), il = length(ip);
-    float fibers = pow(0.5 + 0.5 * sin(ia * 26.0 + sin(il * 60.0 - uTime * 3.0) * 1.5), 2.0);
-    vec3 iris = mix(uv3(0.05), uv3(0.3), fibers) * (0.35 + 0.6 * smoothstep(0.02, 0.1, il)) + uv3(0.6) * smoothstep(0.085, 0.1, il) * 0.6;
-    col = mix(col, sclera, ce.w);
-    col = mix(col, iris, ce.y);
-    col = mix(col, vec3(0.0), ce.z);
-    // traço grosso, com as cores se separando na batida
-    float off = uBeat * 0.016;
-    float lr2 = wedjat(cq + vec2(off, 0.0), open, pr, 0.024).x;
-    float lb2 = wedjat(cq - vec2(off, 0.0), open, pr, 0.024).x;
-    vec3 ink = mix(vec3(1.0), uv3(0.52), 0.6);
-    col = mix(col, ink * 0.8, ce.x);
-    col += (vec3(1.0, 0.1, 0.3) * lr2 + vec3(0.1, 0.5, 1.0) * lb2) * (1.0 - ce.x) * 0.5 * step(0.001, off);
+    vec3 ce = hor(cq, 0.72);
+    col = mix(col, NIGHT + uv3(0.6) * 0.05 * (0.5 + 0.5 * sin(uTime * 0.4)), ce.g);
+    col = mix(col, vec3(0.0), ce.b);
+    // um brilho dourado nasce na pupila com o grave
+    col += GOLD * ce.b * uPupil * 0.3;
+    // traço em ouro, com um brilho correndo devagar
+    col = mix(col, GOLD * (0.78 + 0.22 * sin(cq.x * 7.0 - cq.y * 3.0 + uTime * 0.8)) * (1.0 + uBeat * 0.2), ce.r);
     col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.45);
     gl_FragColor = vec4(col, 1.0);
   }
 `);
+// molde do olho de Hórus: desenho em domínio público (Jeff Dahl, Wikimedia Commons).
+// Canais: R = traço, G = branco do olho, B = pupila
+const horCanvas = document.createElement("canvas");
+horCanvas.width = 1024;
+horCanvas.height = 755;
+const horTex = new THREE.CanvasTexture(horCanvas);
+horTex.minFilter = THREE.LinearFilter;
+{
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const g = horCanvas.getContext("2d", { willReadFrequently: true });
+      g.imageSmoothingQuality = "high";
+      g.drawImage(img, 0, 0, horCanvas.width, horCanvas.height);
+      const id = g.getImageData(0, 0, horCanvas.width, horCanvas.height);
+      const d = id.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], gg = d[i + 1], b = d[i + 2];
+        const stroke = Math.max(0, Math.min(1, (b - Math.max(r, gg)) / 120));
+        const pupil = Math.max(0, Math.min(1, 1 - Math.max(r, gg, b) / 90));
+        const sclera = Math.max(0, Math.min(1, (Math.min(r, gg, b) - 150) / 80));
+        d[i] = stroke * 255;
+        d[i + 1] = sclera * 255;
+        d[i + 2] = pupil * 255;
+        d[i + 3] = 255;
+      }
+      g.putImageData(id, 0, 0);
+      horTex.needsUpdate = true;
+    } catch (err) {
+      nlog(`hórus: molde falhou ${err.message}`);
+    }
+  };
+  img.onerror = () => nlog("hórus: molde não carregou");
+  img.src = "assets/horus.png";
+}
+horMode.u.uHor = { value: horTex };
 Object.assign(horMode.u, { uPupil: { value: 0 }, uChaseN: { value: 0 }, uBlinkC: { value: 0 } });
 const horSt = { blink: 0 };
 
@@ -3294,6 +3343,73 @@ omMode.u.uCh = { value: new THREE.Vector2(1, 2) };
 const OM_CH = [[1, 2], [2, 3], [3, 5], [1, 4], [2, 5], [3, 4], [4, 7], [1, 6], [5, 6]];
 const omSt = { i: 0, target: new THREE.Vector2(1, 2) };
 
+
+// ankh: a chave da vida como peça de metal polido, firme no centro. O laço é um
+// portal: dentro dele arde um sol que pulsa com o grave. Contornos do ankh se
+// expandem como ondas, e um campo de ankhs pequenos sobe devagar ao fundo.
+const ankMode = makePsy(`
+  ${CHROME_ENV}
+  // distância ao ankh (< 0 dentro) e, em .y, distância ao miolo do laço (< 0 no buraco)
+  vec2 sdAnkh(vec2 p){
+    vec2 q = p - vec2(0.0, 0.25);
+    float kx = 1.0 + 0.55 * smoothstep(0.08, -0.2, q.y);
+    float e = (length(q * vec2(kx / 0.155, 1.0 / 0.205)) - 1.0) * 0.155;
+    float loop = abs(e) - 0.036;
+    float hw = 0.032 + 0.03 * smoothstep(0.07, 0.25, abs(p.x));
+    float bar = max(abs(p.x) - 0.27, abs(p.y - 0.005) - hw);
+    vec2 st = p - vec2(0.0, -0.27);
+    float sw = 0.036 + 0.034 * smoothstep(-0.02, -0.26, st.y);
+    float stem = max(abs(st.x) - sw, abs(st.y) - 0.275);
+    return vec2(min(loop, min(bar, stem)), e + 0.036);
+  }
+  void main(){
+    vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
+    vec2 p = (uv + vec2(0.0, 0.03)) / (0.9 + uBass * 0.03);
+    vec3 col = vec3(0.0);
+    // fundo: campo de ankhs pequenos subindo, bem apagado
+    vec2 g = uv * 4.5 + vec2(0.0, -uTravel * 0.05);
+    vec2 gi = floor(g);
+    vec2 gl = (fract(g) - 0.5) * 1.5;
+    float small = sdAnkh(gl + vec2(0.0, 0.02)).x;
+    col += uv3(0.6 + gi.x * 0.07) * smoothstep(0.02, 0.0, abs(small)) * 0.07 * (0.6 + fft(fract(gi.y * 0.13) * 0.5));
+    // ondas: o contorno do ankh se expande e some
+    for (int k = 0; k < 3; k++) {
+      float ph = fract(uTravel * 0.04 + float(k) / 3.0);
+      float sc = 1.0 + ph * 1.5;
+      float dk = sdAnkh(p / sc).x * sc;
+      col += uv3(0.08 + float(k) * 0.15) * smoothstep(0.012, 0.0, abs(dk)) * (1.0 - ph) * (1.0 - ph) * 0.45;
+    }
+    vec2 d = sdAnkh(p);
+    // o sol dentro do laço: portal de luz, com raios girando
+    if (d.y < 0.0) {
+      vec2 sq = p - vec2(0.0, 0.25);
+      float sr = length(sq), sa = atan(sq.y, sq.x);
+      float sun = exp(-sr * (14.0 - uBass * 6.0));
+      float rays = pow(max(0.0, sin(sa * 12.0 + uSpin * 0.6)), 6.0) * smoothstep(0.2, 0.03, sr);
+      col = mix(vec3(1.0, 0.85, 0.5), uv3(0.08), 0.35) * (sun * 1.6 + rays * 0.55) * (0.8 + uBeat * 0.5) + uv3(0.55) * 0.05;
+    }
+    // sombra projetada, pra peça destacar do fundo
+    col *= smoothstep(-0.01, 0.05, d.x);
+    if (d.x < 0.0) {
+      // metal: borda chanfrada, miolo plano; a cor vem do reflexo do estúdio
+      vec2 e2 = vec2(0.003, 0.0);
+      vec2 grad = vec2(sdAnkh(p + e2.xy).x - sdAnkh(p - e2.xy).x, sdAnkh(p + e2.yx).x - sdAnkh(p - e2.yx).x) / 0.006;
+      float bevel = smoothstep(0.03, 0.0, -d.x);
+      vec3 n = normalize(vec3(grad * bevel * 1.6 + p * 0.25, -1.0));
+      vec3 r = reflect(vec3(0.0, 0.0, 1.0), n);
+      vec3 metal = env(r);
+      // ouro: o reflexo tingido, com o brilho branco preservado
+      vec3 gold = mix(vec3(1.0, 0.74, 0.28), uv3(0.08), 0.25);
+      metal = metal * gold * 1.25 + vec3(1.0) * pow(max(0.0, dot(metal, vec3(0.33)) - 0.9), 2.0) * 0.6;
+      col = metal * (0.75 + 0.25 * bevel) + gold * 0.04;
+    }
+    // filete de luz no contorno
+    col += vec3(1.0, 0.9, 0.7) * smoothstep(0.004, 0.0, abs(d.x)) * (0.35 + uBeat * 0.5);
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.3);
+    gl_FragColor = vec4(col, 1.0);
+  }
+`);
+
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -3317,6 +3433,7 @@ const oraMode = makePsy(`
     return vec3(0.8, 0.3, 1.0);
   }
   uniform float uScanY; uniform float uFlip; uniform float uArm; uniform float uBeatN; uniform float uKund;
+  ${CHROME_ENV}
   float oh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float ohf(float x){ return fract(sin(x * 91.345) * 47453.5453); }
   // figura: (luminância, alfa); ocupa 0.82 da altura
@@ -3399,8 +3516,15 @@ const oraMode = makePsy(`
     }
     // figura principal em P&B
     vec2 f = figAt(fp);
-    vec3 ink = mix(vec3(0.95, 0.92, 0.85), uv3(0.02 + f.x * 0.22), 0.4);
-    vec3 figc = ink * (tone(fp, f.x * 1.1) * 0.8 + pow(f.x, 0.8) * 0.55 + 0.05);
+    // estátua de cromo: o relevo da própria foto vira a superfície do metal, que
+    // espelha o estúdio (o reflexo corre com a música)
+    float ce = 0.0045;
+    float lx = figAt(fp + vec2(ce, 0.0)).x - figAt(fp - vec2(ce, 0.0)).x;
+    float ly = figAt(fp + vec2(0.0, ce)).x - figAt(fp - vec2(0.0, ce)).x;
+    vec3 cn = normalize(vec3(-lx * 16.0 + fp.x * 0.8, -ly * 16.0 + (fp.y - 0.05) * 0.6, -1.0));
+    vec3 cr = reflect(vec3(0.0, 0.0, 1.0), cn);
+    vec3 figc = env(cr) * (0.45 + 0.7 * f.x) + uv3(0.2) * pow(1.0 - abs(cn.z), 2.0) * 0.6;
+    figc = figc / (1.0 + max(max(figc.r, figc.g), figc.b) * 0.3);
     if (uFigPaint > 0.5) {
       // pintura: cores originais
       float hgp = figH();
@@ -3559,6 +3683,7 @@ const MODES = [
   { name: "mahal", group: mahMode.group, after: false, bloomStrength: 0.22, sym: false, calm: true },
   { name: "kali", group: kalMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
   { name: "om", group: omMode.group, after: false, bloomStrength: 0.35, sym: false, calm: true },
+  { name: "ankh", group: ankMode.group, after: false, bloomStrength: 0.3, sym: false, calm: true },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group]) {
@@ -3615,7 +3740,7 @@ window.pressKey = (k) =>
 addEventListener("keydown", (e) => {
   dismissOnboard();
   // 1–9, 0, -, =, ] escolhem o visual; apertar a tecla do tarô de novo vira a carta
-  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n"].slice(0, MODES.length);
+  const MODE_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "[", "]", "z", "x", "v", "b", "n", "y"].slice(0, MODES.length);
   if (e.key === "a" || e.key === "A") window.toggleAutoTiles();
   if (e.key === "t" || e.key === "T") window.cycleTrail();
   if (e.key === "h" || e.key === "H") document.body.classList.toggle("nohud");
@@ -4115,12 +4240,12 @@ function animate() {
     }
     card.position.set(D.x + Math.sin(t * 0.21) * 0.08, D.y + Math.sin(t * 0.6) * 0.06, 0);
     card.rotation.set(D.rx + Math.sin(t * 0.37) * 0.04, Math.sin(t * 0.29) * 0.1 + flipA + spinA + mid * D.side * 0.08, D.rz);
-    const cs = (Math.min(1, (innerHeight / innerWidth) * 1.6) * 0.98) * (1 + D.s + tarotPop * tarotPop * (0.05 + bass * 0.025) + bass * bass * 0.015);
+    const cs = (Math.min(1, (innerHeight / innerWidth) * 1.6) * 1.2) * (1 + D.s + tarotPop * tarotPop * (0.05 + bass * 0.025) + bass * bass * 0.015);
     card.scale.set(cs, cs, cs);
     fig.u.uGlow.value = tarotPop;
     const breathe = 1 + Math.sin(t * 1.3) * 0.012 + bass * 0.03 + tarotPop * tarotPop * 0.08;
     fig.mesh.rotation.z = (fig.flip ? Math.PI : 0) - D.rz * 0.8 + Math.sin(t * 1.7) * 0.02 * (0.3 + mid);
-    fig.mesh.position.y = -CARD_H * 0.08 + Math.sin(t * 0.9) * 0.05;
+    fig.mesh.position.y = -CARD_H * 0.07 + Math.sin(t * 0.9) * 0.03;
     fig.mesh.scale.y = Math.abs(fig.mesh.scale.y) * 0 + (fig.mesh.scale.x / (fig.u.uTex.value ? fig.u.uTex.value.userData.aspect : 0.7)) * breathe;
     for (const [F, side] of [[crL, -1], [crR, 1]]) {
       const flap = 1 + Math.sin(t * 3.1 + side) * 0.05 * (0.5 + mid * 2);
@@ -4502,7 +4627,7 @@ function animate() {
       chip("A", "telas auto", autoTiles) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
-      `<div class="row dim">${key("1–9 0 [ ] Z X V B N")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
+      `<div class="row dim">${key("1–9 0 [ ] Z X V B N Y")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;
     if (html !== hudHtml) {
       hudHtml = html;
       hud.innerHTML = html;

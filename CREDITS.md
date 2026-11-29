@@ -113,6 +113,7 @@ Todas as imagens incluídas são de domínio público ou CC0. / All bundled imag
 | `kali-kali-standing-triumphantly-over-shiva-ch.jpg` | Wikimedia Commons, File:Kali; standing triumphantly over Shiva. Chromolitho Wellcome V0045066.jpg, by unknown (CC BY 4.0) | [fonte](https://commons.wikimedia.org/wiki/File:Kali;_standing_triumphantly_over_Shiva._Chromolitho_Wellcome_V0045066.jpg) |
 | `kali-raja-ravi-varma-kali-jpg.jpg` | Wikimedia Commons, File:Raja Ravi Varma - Kali.jpg, by Raja Ravi Varma (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Raja_Ravi_Varma_-_Kali.jpg) |
 | `kali-ravi-verma-press-kali-20th-century-jpg.jpg` | Wikimedia Commons, File:Ravi Verma Press - Kali - 20th-century.jpg, by Ravi Verma Press (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:Ravi_Verma_Press_-_Kali_-_20th-century.jpg) |
+| `assets/horus.png` | Wikimedia Commons, File:HorusEye.png, by Jeff Dahl (Public domain) | [fonte](https://commons.wikimedia.org/wiki/File:HorusEye.png) |
 
 ## Código de terceiros / Third-party code
 
