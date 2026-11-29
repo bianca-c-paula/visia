@@ -101,7 +101,6 @@ As imagens incluídas são de domínio público ou CC0, exceto as marcadas CC BY
 | `kg-krishna-2003-168.jpg` | Cleveland Museum of Art, Balarama and Krishna (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.168/2003.168_web.jpg) |
 | `kg-lakshmi-2003-121.jpg` | Cleveland Museum of Art, Lakshmi and Sarasvati (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.121/2003.121_web.jpg) |
 | `kg-lakshmi-2003-149.jpg` | Cleveland Museum of Art, Gajalakshmi: Lakshmi with Elephants (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.149/2003.149_web.jpg) |
-| `kg-shiva-2003-162.jpg` | Cleveland Museum of Art, Annapurna and Shiva (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.162/2003.162_web.jpg) |
 | `kg-vishnu-2003-102.jpg` | Cleveland Museum of Art, Matsya, Fish Avatara of Vishnu (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.102/2003.102_web.jpg) |
 | `kg-vishnu-2003-122.jpg` | Cleveland Museum of Art, Vishnu in Female Form of Mohini Carrying Amrita for the Gods (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.122/2003.122_web.jpg) |
 | `kg-vishnu-2003-134-a.jpg` | Cleveland Museum of Art, Rama and Sita enthroned (recto), from a Kalighat album (c. 1890), Kalighat painting, CC0 | [fonte](https://openaccess-cdn.clevelandart.org/2003.134.a/2003.134.a_web.jpg) |

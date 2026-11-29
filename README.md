@@ -40,7 +40,6 @@
 [![visitas](https://hits.sh/github.com/bianca-c-paula/visia.svg?label=visitas&color=555555&style=flat)](https://hits.sh/github.com/bianca-c-paula/visia/) [![downloads](https://img.shields.io/github/downloads/bianca-c-paula/visia/total.svg?label=downloads&color=555555)](https://github.com/bianca-c-paula/visia/releases/latest)
 
 <p align="center">
-  <img src="docs/mahal.jpg" width="32%" alt="mahal" />
   <img src="docs/om.jpg" width="32%" alt="om" />
   <img src="docs/devi.jpg" width="32%" alt="devi" />
 </p>
