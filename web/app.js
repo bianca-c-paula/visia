@@ -2261,11 +2261,6 @@ function addImage(url) {
         (tarotPools.kalifull ||= []).push(tx);
         return;
       }
-      if (name.startsWith("surreal-")) {
-        tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
-        (tarotPools.surreal ||= []).push(tx);
-        return;
-      }
       if (name.startsWith("fera-")) {
         tx.wrapS = tx.wrapT = THREE.ClampToEdgeWrapping;
         tx.userData.own = /Application%20Support|Application Support|AppData|userData|\/mata-\d+\.\w+$/.test(url) ? 1 : 0;
@@ -5043,116 +5038,98 @@ function ferPick() {
   ferSt.picked = mus.beats;
 }
 
-// surreal: ilustrações da própria pessoa (arquivos "surreal-*"; o app não traz nenhuma).
-// Uma é o mundo de base, firme. Janelas com moldura e um cubo de vidro girando flutuam
-// por cima: dentro deles se vê outra das ilustrações, invertida. Estrelas pretas de
-// espinho crescem com o som.
-const surMode = makePsy(`
-  uniform sampler2D uA; uniform float uAspA; uniform sampler2D uAn; uniform float uAspAn; uniform sampler2D uB; uniform float uAspB;
-  uniform float uMix; uniform float uHas; uniform float uEn;
-  float sh1(float x){ return fract(sin(x * 127.1) * 43758.5453); }
-  float sh2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float sn(vec2 p){
+// flora: ornamento espelhado de lâminas neon, como uma planta de outro mundo.
+// Duas camadas de lâminas curvas (a de trás mais escura) saem de uma base e se
+// abrem pros lados; cada lâmina é um tubo com fios por dentro, brilho na quina e
+// halo fraco. Cada uma cresce com a sua faixa do som, amortecida; o kick abre o
+// leque devagar. A forma toda respira e se torce sem parar, sem pulso de tela.
+const floMode = makePsy(`
+  uniform float uEn; uniform float uKs; uniform float uL[8]; uniform float uMorph;
+  float fh(float x){ return fract(sin(x * 91.7 + uSeed * 13.1) * 43758.5453); }
+  float fn2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float fnz(vec2 p){
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(sh2(i), sh2(i + vec2(1, 0)), f.x), mix(sh2(i + vec2(0, 1)), sh2(i + vec2(1, 1)), f.x), f.y);
+    return mix(mix(fn2(i), fn2(i + vec2(1, 0)), f.x), mix(fn2(i + vec2(0, 1)), fn2(i + vec2(1, 1)), f.x), f.y);
   }
-  float seg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
-  vec2 cover(vec2 p, float asp, float pan){
-    float sa = uRes.x / uRes.y;
-    if (asp < sa) { float hgt = sa / asp; return vec2(p.x / sa + 0.5, p.y / hgt + 0.5 + (0.5 - 0.5 / hgt) * pan); }
-    return vec2(p.x / asp + 0.5 + (0.5 - 0.5 * sa / asp) * pan, p.y + 0.5);
+  // uma lâmina: curva afinando em ponta; atualiza best = (sd, t ao longo, id, largura)
+  void blade(vec2 p, vec2 root, float ang, float bend, float ln, float w0, float id, inout vec4 best){
+    vec2 dir = vec2(cos(ang), sin(ang));
+    vec2 nor = vec2(-dir.y, dir.x);
+    vec2 prev = root;
+    for (int j = 1; j <= 6; j++) {
+      float t1 = float(j) / 6.0, t0 = t1 - 1.0 / 6.0;
+      vec2 cur = root + ln * (dir * t1 + nor * bend * t1 * t1);
+      vec2 pa = p - prev, ba = cur - prev;
+      float hh = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+      float t = mix(t0, t1, hh);
+      float w = w0 * 1.7 * pow(t + 0.03, 0.4) * pow(1.0 - t, 1.5) + 0.0012;
+      float d = length(pa - ba * hh) - w;
+      if (d < best.x) best = vec4(d, t, id, w);
+      prev = cur;
+    }
   }
-  vec3 img(sampler2D t, float asp, vec2 p, float pan){ return texture2D(t, clamp(cover(p, asp, pan), 0.0, 1.0)).rgb; }
+  // uma camada: 7 lâminas grandes, cada uma com uma farpa saindo do meio
+  vec4 layer(vec2 p, float lay){
+    vec4 best = vec4(9.0, 0.0, 0.0, 0.01);
+    for (int i = 0; i < 7; i++) {
+      float fi = float(i);
+      float id = fi + lay * 7.0;
+      float k = fi / 6.0;
+      float h1 = fh(id), h2 = fh(id + 17.0), h3 = fh(id + 31.0);
+      vec2 root = vec2(k * (0.34 + 0.08 * h1), -0.1 - 0.06 * k + 0.03 * h2);
+      float ang = mix(1.57, mix(0.05, 0.55, h3), pow(k, 0.8));
+      ang += 0.14 * sin(uMorph * (0.6 + h1 * 0.5) + id * 1.7) + uKs * 0.1 * k;
+      // curva de gancho: as de fora dobram pra cima
+      float bend = mix(-0.25, 0.55, k) * (0.7 + 0.6 * h2) + 0.2 * sin(uMorph * 0.7 + id * 2.3);
+      float ln = (0.36 + 0.34 * h3 * (1.0 - 0.3 * k) + (i == 0 ? 0.2 : 0.0));
+      ln *= 0.75 + 0.38 * uL[i] + 0.05 * uEn;
+      float w0 = 0.034 + 0.026 * h1;
+      blade(p, root, ang, bend, ln, w0, id, best);
+      // farpa: nasce no meio da lâmina e aponta pra fora
+      float tb = 0.35 + 0.25 * h2;
+      vec2 dir = vec2(cos(ang), sin(ang)), nor = vec2(-dir.y, dir.x);
+      vec2 r2 = root + ln * (dir * tb + nor * bend * tb * tb);
+      float side = h1 > 0.5 ? 1.0 : -1.0;
+      float a2 = ang - side * (0.65 + 0.3 * h3) + 0.1 * sin(uMorph + id);
+      blade(p, r2, a2, side * 0.3, ln * (0.32 + 0.2 * h1) * (0.8 + 0.3 * uL[i]), w0 * 0.55, id + 0.5, best);
+    }
+    return best;
+  }
+  // tubo neon: borda acesa, miolo escuro com fios, uma espinha clara no eixo
+  vec3 shade(vec4 b, float dark, float px){
+    float id = b.z, t = b.y;
+    vec3 base = mix(uv3(id * 0.085 + t * 0.25 + uTime * 0.015), uv3(0.45 + id * 0.05 - t * 0.2), 0.35 + 0.25 * sin(t * 5.0 + uTime * 0.3 + id));
+    float inside = smoothstep(px, -px, b.x);
+    float x = clamp(-b.x / b.w, 0.0, 1.0);          // 0 na borda, 1 no eixo
+    float borda = smoothstep(0.42, 0.0, x);
+    float espinha = smoothstep(0.82, 1.0, x) * 0.55;
+    float fios = 0.6 + 0.4 * sin(t * 70.0 - x * 9.0 + id * 3.0);
+    vec3 c = base * (0.07 + 0.12 * fios) + base * borda * 1.05 + mix(base, vec3(1.0), 0.2) * espinha;
+    c *= inside * dark;
+    // halo fino em volta, mais forte com o som
+    c += base * exp(-max(b.x, 0.0) * 80.0) * (1.0 - inside) * (0.1 + 0.2 * uEn) * dark;
+    return c;
+  }
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-    if (uHas < 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-    float px = 1.5 / uRes.y;
-    float pan = sin(uTime * 0.03) * 0.85;
-    // o mundo de base: a ilustração inteira, firme, passeando devagar
-    vec3 col = img(uA, uAspA, uv, pan);
-    if (uMix < 0.999) {
-      vec3 nx = img(uAn, uAspAn, uv, pan);
-      float gm = sn(uv * 2.5 + 3.0) * 0.55 + sn(uv * 7.0 - 1.0) * 0.3 + sn(uv * 19.0) * 0.15;
-      col = mix(col, nx, smoothstep(-0.12, 0.12, uMix * 1.3 - 0.15 - gm));
-    }
-    vec3 bone = vec3(0.93, 0.87, 0.72), ink = vec3(0.04, 0.03, 0.07);
-    // janelas flutuando: dentro de cada uma se vê o outro mundo, de cabeça pra baixo
-    for (int i = 0; i < 4; i++) {
-      float fi = float(i);
-      float amp = fft(0.04 + fi * 0.17);
-      vec2 c = vec2(sin(uTime * (0.07 + fi * 0.021) + fi * 2.1) * 0.62, cos(uTime * (0.06 + fi * 0.017) + fi * 1.3) * 0.3);
-      float size = (0.11 + 0.05 * sh1(fi + 3.0)) * (1.0 + amp * 0.35);
-      vec2 q = rot(sin(uTime * 0.11 + fi * 1.7) * 0.5 + fi) * (uv - c);
-      vec2 hs = size * vec2(0.72, 1.0);
-      vec2 d = abs(q) - hs;
-      float sd = max(d.x, d.y);
-      if (sd < 0.014) {
-        // o outro mundo, invertido e com paralaxe própria
-        vec2 wp = vec2(q.x, -q.y) * 1.6 + c * 0.5 + vec2(0.0, sin(uTime * 0.05 + fi) * 0.2);
-        vec3 w = img(uB, uAspB, wp, -pan);
-        // reflexo de vidro atravessando
-        w += vec3(1.0) * smoothstep(0.03, 0.0, abs(q.x + q.y * 0.6 - sin(uTime * 0.4 + fi * 2.0) * size * 2.0)) * (0.08 + uHigh * 0.6);
-        col = mix(col, w, smoothstep(0.0, -px, sd));
-        // moldura dourada com fio preto
-        float fr = smoothstep(0.014, 0.012, sd) * smoothstep(-0.002, 0.0, sd);
-        col = mix(col, mix(vec3(0.85, 0.55, 0.2), bone, 0.3 + amp * 0.5), fr);
-        col = mix(col, ink, smoothstep(px * 2.0, px, abs(sd - 0.014)) + smoothstep(px * 2.0, px, abs(sd)));
-      }
-    }
-    // cubo de vidro girando: a silhueta dele é outra janela pro outro mundo
-    {
-      vec2 c = vec2(cos(uTime * 0.05) * 0.5, 0.18 + sin(uTime * 0.08) * 0.14);
-      // kick: só o cubo de vidro incha
-      float s = 0.13 * (1.0 + fft(0.5) * 0.3 + uBeat * 0.12);
-      float ay = uTime * 0.23, ax = 0.6 + sin(uTime * 0.13) * 0.3;
-      // os três eixos do cubo girado, vistos de frente
-      vec3 ex = vec3(cos(ay), 0.0, -sin(ay)), ez = vec3(sin(ay), 0.0, cos(ay)), ey = vec3(0.0, 1.0, 0.0);
-      vec2 g0 = vec2(ex.x, ex.y * cos(ax) - ex.z * sin(ax)) * s;
-      vec2 g1 = vec2(ey.x, ey.y * cos(ax) - ey.z * sin(ax)) * s;
-      vec2 g2 = vec2(ez.x, ez.y * cos(ax) - ez.z * sin(ax)) * s;
-      vec2 p = uv - c;
-      float inside = 1.0;
-      for (int k = 0; k < 3; k++) {
-        vec2 g = k == 0 ? g0 : (k == 1 ? g1 : g2);
-        vec2 n = vec2(-g.y, g.x);
-        float lim = abs(dot(n, g0)) + abs(dot(n, g1)) + abs(dot(n, g2));
-        inside *= step(abs(dot(n, p)), lim);
-      }
-      if (inside > 0.5) {
-        vec3 w = img(uB, uAspB, vec2(p.x, -p.y) * 2.2 + c * 0.3, pan);
-        col = mix(col, w * 0.9 + vec3(0.6, 0.8, 1.0) * 0.1, 0.92);
-      }
-      // as doze arestas
-      float ed = 1.0;
-      for (int a = 0; a < 3; a++) {
-        vec2 g = a == 0 ? g0 : (a == 1 ? g1 : g2);
-        vec2 h1 = a == 0 ? g1 : g0;
-        vec2 h2 = a == 2 ? g1 : g2;
-        for (int sgn = 0; sgn < 4; sgn++) {
-          vec2 o = h1 * (mod(float(sgn), 2.0) < 0.5 ? 1.0 : -1.0) + h2 * (sgn < 2 ? 1.0 : -1.0);
-          ed = min(ed, seg(p, o - g, o + g));
-        }
-      }
-      col = mix(col, vec3(0.9, 0.97, 1.0), smoothstep(px * 2.2, px * 0.6, ed) * 0.85);
-    }
-    // estrelas pretas de espinho, cada uma crescendo com uma faixa do som
-    for (int i = 0; i < 5; i++) {
-      float fi = float(i);
-      vec2 c = vec2((sh1(fi * 3.1 + 1.0) - 0.5) * 1.5, 0.12 + sh1(fi * 5.7 + 2.0) * 0.34);
-      vec2 q = uv - c;
-      float r = length(q), a = atan(q.y, q.x) + uTime * 0.1 * (sh1(fi) - 0.5);
-      float amp = fft(0.03 + sh1(fi + 9.0) * 0.6);
-      float core = 0.012 + 0.008 * sh1(fi + 4.0);
-      float spike = core + (0.05 + amp * 0.12) * pow(abs(cos(a * 4.0)), 60.0) + (0.02 + amp * 0.05) * pow(abs(sin(a * 4.0)), 90.0);
-      col = mix(col, ink, smoothstep(px, -px, r - spike));
-      col += vec3(1.0) * smoothstep(0.004, 0.0, length(q - vec2(-0.004, 0.004))) * 0.6;
-    }
-    col *= 1.0 - 0.25 * dot(uv, uv);
+    float px = 1.2 / uRes.y;
+    vec2 p = vec2(abs(uv.x), uv.y + 0.04);
+    // a forma inteira escorre devagar, como líquido
+    p += 0.016 * (vec2(fnz(p * 5.0 + uMorph * 0.35), fnz(p * 5.0 - uMorph * 0.3 + 7.0)) - 0.5);
+    vec3 col = vec3(0.0);
+    // coroa de baixo: menor, invertida, atrás
+    vec4 bk = layer(vec2(p.x * 1.25, -p.y * 1.45 - 0.2), 1.0);
+    col += shade(bk, 0.55, px);
+    vec4 fr = layer(p, 0.0);
+    float fin = smoothstep(px, -px, fr.x);
+    col = col * (1.0 - fin) + shade(fr, 1.0, px);
+    // tom: nunca estoura o branco
+    col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.45);
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(surMode.u, { uA: { value: null }, uAspA: { value: 0.7 }, uAn: { value: null }, uAspAn: { value: 0.7 }, uB: { value: null }, uAspB: { value: 0.7 }, uMix: { value: 1 }, uHas: { value: 0 }, uEn: { value: 0 } });
-const surSt = { picked: -99, i: 0 };
+Object.assign(floMode.u, { uEn: { value: 0 }, uKs: { value: 0 }, uL: { value: [0, 0, 0, 0, 0, 0, 0, 0] }, uMorph: { value: 0 } });
+const floSt = { en: 0, kT: 0, k: 0, morph: 0 };
 // ---------- modo: oráculo ----------
 // Uma divindade (estátua em domínio público) lida por uma máquina: P&B com retícula,
 // braços em eco abrindo no ritmo, chakras em pixel acesos pelo som, scanner que
@@ -5598,7 +5575,7 @@ const MODES = [
   { name: "devi", group: devMode.group, after: false, bloomStrength: 0.25, sym: false, calm: false },
   { name: "tribal", group: triMode.group, after: false, bloomStrength: 0.12, sym: false, calm: false },
   { name: "fera", group: ferMode.group, after: false, bloomStrength: 0.14, sym: false, calm: true },
-  { name: "surreal", group: surMode.group, after: false, bloomStrength: 0.08, sym: false, calm: true, needs: "surreal" },
+  { name: "flora", group: floMode.group, after: false, bloomStrength: 0.16, sym: false, calm: false },
 ];
 // fora da lista: hiperbólico, espiral, lissajous, líquido, ankh, teia, mata (a pedido); orb, ferrofluido, ambience (refino)
 for (const g of [hypMode.group, spiMode.group, lisGroup, liquidGroup, orbGroup, ferroGroup, ambGroup, geoMode.group, ankMode.group, teiMode.group, micMode.group, oraMode.group, totMode.group, catMode.group, ireMode.group]) {
@@ -5935,7 +5912,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   mu.uTilePop.value *= 0.9;
   mu.uT.value = t;
   // respiro acompanha os médios; giro de cor oscila devagar e dá a volta inteira depois do drop
-  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group, surMode.group].includes(MODES[mode].group);
+  const figMode = MODES[mode].group === tarotGroup || MODES[mode].group === oraMode.group || [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group].includes(MODES[mode].group);
   // intensidade da música agora, comparada com a média dela mesma (0 = trecho calmo,
   // 1 = trecho cheio). Sobe e desce devagar, pra tudo que depende dela ser fluido
   const rel = mus.eL > 0.01 ? mus.eS / mus.eL : 1;
@@ -5954,7 +5931,7 @@ function updateMusic(bass, mid, beat, high = 0) {
   const melting = festa && trans.phase !== "none";
   const trailT = melting ? 1 : Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
   tu.uAmt.value += (trailT - tu.uAmt.value) * (festa ? 0.025 : 0.08);
-  const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group, surMode.group].includes(MODES[mode].group);
+  const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group].includes(MODES[mode].group);
   // a tela inteira não pulsa mais junto no kick (a pedido): quem pulsa são os objetos
   // de cada visual. Fica só um resto mínimo de zoom
   const soft = 0.12;
@@ -6483,36 +6460,21 @@ function animate() {
         u.uFigIn.value = Math.min(1, u.uFigIn.value + 0.03);
       }
     }
-    if (pm === surMode) {
-      const all = tarotPools.surreal || [];
-      const at = (k) => all[((k % all.length) + all.length) % all.length];
-      const put = (key, aspKey, tx) => {
-        u[key].value = tx;
-        u[aspKey].value = tx.userData.aspect;
-      };
-      if (u.uHas.value < 0.5 && all.length) {
-        put("uA", "uAspA", at(0));
-        put("uAn", "uAspAn", at(0));
-        put("uB", "uAspB", at(1));
-        u.uHas.value = 1;
-        surSt.picked = mus.beats;
+    if (pm === floMode) {
+      // tudo amortecido: as lâminas crescem e abrem, não tremem
+      const F = floSt;
+      F.en += (bass * 0.6 + mid * 0.4 - F.en) * 0.03;
+      if (beat) F.kT = 0.6 + bass * 0.4;
+      F.kT *= 0.95;
+      F.k += (F.kT - F.k) * 0.08;
+      F.morph += 0.016 * (0.35 + F.en * 0.9);
+      u.uEn.value = F.en;
+      u.uKs.value = F.k;
+      u.uMorph.value = F.morph;
+      for (let i = 0; i < 8; i++) {
+        const amp = freq[Math.floor((0.02 + i * 0.07) * freq.length)] / 255;
+        u.uL.value[i] += (amp - u.uL.value[i]) * 0.06;
       }
-      // a cada 64 batidas o mundo das janelas vira o mundo de base (em manchas, sem
-      // corte) e as janelas passam a mostrar o seguinte
-      if (u.uHas.value > 0.5 && all.length > 1 && u.uMix.value >= 1 && beat && mus.beats - surSt.picked >= 64) {
-        surSt.i++;
-        put("uAn", "uAspAn", at(surSt.i));
-        u.uMix.value = 0;
-        surSt.picked = mus.beats;
-      }
-      if (u.uMix.value < 1) {
-        u.uMix.value = Math.min(1, u.uMix.value + 0.002);
-        if (u.uMix.value >= 1) {
-          put("uA", "uAspA", u.uAn.value);
-          put("uB", "uAspB", at(surSt.i + 1));
-        }
-      }
-      u.uEn.value += (bass * 0.6 + mid * 0.4 - u.uEn.value) * 0.03;
     }
     if (pm === ferMode) {
       if (u.uHas.value < 0.5) ferPick();

@@ -169,4 +169,4 @@ As imagens incluídas são de domínio público ou CC0, exceto as marcadas CC BY
 
 ## Imagens geradas por IA / AI-generated images
 
-`mata-1.jpg` a `mata-4.jpg` e `surreal-1.jpg` a `surreal-3.jpg`: imagens geradas por IA, incluídas pela mantenedora do repositório. Sem autoria conhecida. Se alguma for sua, abra uma issue e ela sai.
+`mata-1.jpg` a `mata-4.jpg`: imagens geradas por IA, incluídas pela mantenedora do repositório. Sem autoria conhecida. Se alguma for sua, abra uma issue e ela sai.
