@@ -57,13 +57,18 @@ palTex.wrapS = THREE.RepeatWrapping;
 palTex.minFilter = THREE.LinearFilter;
 palTex.magFilter = THREE.LinearFilter;
 let palIdx = 0;
-function setPalette(i) {
+// a troca de paleta derrete de uma cor pra outra (palStep, todo quadro)
+const palCur = new Float32Array(256 * 3);
+const palTgt = new Float32Array(256 * 3);
+const PAL_T = [new THREE.Color(), new THREE.Color(), new THREE.Color(), new THREE.Color()];
+let palMoving = false;
+function setPalette(i, instant = false) {
   palIdx = ((i % PALETTES.length) + PALETTES.length) % PALETTES.length;
   const p = PALETTES[palIdx];
   CHROME.set(p.psy[2]);
   GREEN.set(p.psy[0]);
   PURPLE.set(p.psy[1]);
-  p.psy.forEach((c, k) => PAL[k].set(c));
+  p.psy.forEach((c, k) => PAL_T[k].set(c));
   const n = p.ramp.length;
   for (let i = 0; i < 256; i++) {
     const f = (i / 256) * n;
@@ -73,13 +78,30 @@ function setPalette(i) {
     k = k * k * (3 - 2 * k);
     for (let ch = 0; ch < 3; ch++) {
       const sh = 16 - ch * 8;
-      palData[i * 4 + ch] = Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k);
+      palTgt[i * 3 + ch] = ((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k;
     }
+  }
+  palMoving = true;
+  if (instant) palStep(1);
+}
+function palStep(rate) {
+  if (!palMoving) return;
+  let diff = 0;
+  for (let i = 0; i < 768; i++) {
+    palCur[i] += (palTgt[i] - palCur[i]) * rate;
+    diff = Math.max(diff, Math.abs(palTgt[i] - palCur[i]));
+  }
+  for (let i = 0; i < 256; i++) {
+    palData[i * 4] = Math.round(palCur[i * 3]);
+    palData[i * 4 + 1] = Math.round(palCur[i * 3 + 1]);
+    palData[i * 4 + 2] = Math.round(palCur[i * 3 + 2]);
     palData[i * 4 + 3] = 255;
   }
+  PAL.forEach((c, k) => c.lerp(PAL_T[k], rate));
   palTex.needsUpdate = true;
+  if (diff < 0.5) palMoving = false;
 }
-setPalette(0);
+setPalette(0, true);
 window.cyclePalette = () => setPalette(palIdx + 1);
 
 const hud = document.getElementById("hud");
@@ -136,6 +158,7 @@ class TrailPass extends Pass {
       tNew: { value: null },
       tOld: { value: null },
       uAmt: { value: 0 },
+      uIn: { value: 1 },
       uZoom: { value: 1.02 },
       uRot: { value: 0 },
       uHue: { value: 0.03 },
@@ -149,7 +172,7 @@ class TrailPass extends Pass {
         vertexShader: vs,
         fragmentShader: `
           uniform sampler2D tNew; uniform sampler2D tOld;
-          uniform float uAmt; uniform float uZoom; uniform float uRot; uniform float uHue; uniform float uDecay; uniform float uAsp;
+          uniform float uIn; uniform float uAmt; uniform float uZoom; uniform float uRot; uniform float uHue; uniform float uDecay; uniform float uAsp;
           varying vec2 vUv;
           vec3 hueRot(vec3 c, float a){
             const vec3 k = vec3(0.57735);
@@ -157,7 +180,7 @@ class TrailPass extends Pass {
             return c * ca + cross(k, c) * sa + k * dot(k, c) * (1.0 - ca);
           }
           void main(){
-            vec3 n = texture2D(tNew, vUv).rgb;
+            vec3 n = texture2D(tNew, vUv).rgb * uIn;
             if (uAmt < 0.001) { gl_FragColor = vec4(n, 1.0); return; }
             vec2 c = (vUv - 0.5) * vec2(uAsp, 1.0);
             float cr = cos(uRot), sr = sin(uRot);
@@ -4026,7 +4049,7 @@ function goMode(i) {
   trans.phase = "out";
 }
 // O que o performance mode faz sozinho. Editável no painel (tecla S), salvo no aparelho.
-const AUTO_DEFAULT = { modeEvery: 32, palEvery: 64, trails: true, tiles: false, sym: true, modes: {}, pals: {} };
+const AUTO_DEFAULT = { modeEvery: 64, palEvery: 64, trails: true, tiles: false, sym: true, modes: {}, pals: {} };
 const autoCfg = structuredClone(AUTO_DEFAULT);
 try {
   Object.assign(autoCfg, JSON.parse(localStorage.getItem("visia.auto") || "{}"));
@@ -4039,10 +4062,18 @@ const saveAuto = () => {
 // desmarcado = fora da rotação (o que não está na lista conta como dentro)
 const modeAllowed = (m) => autoCfg.modes[m.name] !== false;
 const palAllowed = (p) => autoCfg.pals[p.name] !== false;
+// os últimos visuais mostrados não voltam logo: a sequência não se repete
+const recentModes = [];
 function pickMode(filter) {
-  let pool = MODES.map((m, k) => k).filter((k) => k !== mode && modeAllowed(MODES[k]) && filter(MODES[k]));
-  if (!pool.length) pool = MODES.map((m, k) => k).filter((k) => k !== mode && modeAllowed(MODES[k]));
-  return pool.length ? pool[(Math.random() * pool.length) | 0] : mode;
+  const ok = (k) => k !== mode && modeAllowed(MODES[k]);
+  let pool = MODES.map((m, k) => k).filter((k) => ok(k) && filter(MODES[k]) && !recentModes.includes(k));
+  if (!pool.length) pool = MODES.map((m, k) => k).filter((k) => ok(k) && !recentModes.includes(k));
+  if (!pool.length) pool = MODES.map((m, k) => k).filter(ok);
+  if (!pool.length) return mode;
+  const next = pool[(Math.random() * pool.length) | 0];
+  recentModes.push(next);
+  if (recentModes.length > 5) recentModes.shift();
+  return next;
 }
 function nextPalette() {
   for (let k = 1; k <= PALETTES.length; k++) {
@@ -4050,8 +4081,10 @@ function nextPalette() {
     if (palAllowed(PALETTES[i])) return setPalette(i);
   }
 }
-function autoSwitch(filter) {
+function autoSwitch(filter, force = false) {
   if (!festa || !autoCfg.modeEvery) return;
+  // um visual recém-chegado fica pelo menos 16 batidas: nada de troca em cima de troca
+  if (!force && mus.beats - lastSwitchBeat < 16) return;
   lastSwitchBeat = mus.beats;
   const next = pickMode(filter);
   if (next !== mode) goMode(next);
@@ -4062,8 +4095,8 @@ function onBreak() {
   autoSwitch((m) => m.calm);
 }
 function onDrop() {
-  // ênfase: flash + visual intenso + paleta nova
-  mus.flash = 1;
+  // ênfase: flash + visual intenso + paleta nova. No automático o flash é só um sopro de luz
+  mus.flash = festa ? 0.3 : 1;
   if (autoTiles || (festa && autoCfg.tiles)) {
     autoTileStep = 0;
     setTiles(0);
@@ -4119,14 +4152,16 @@ function updateMusic(bass, mid, beat, high = 0) {
   // sem batida por muito tempo (ambient): troca devagar mesmo assim
   if (festa && autoCfg.modeEvery && t - lastSwitchT > 75 && trans.phase === "none") {
     lastSwitchT = t;
-    autoSwitch(() => true);
+    autoSwitch(() => true, true);
   }
   mus.pulse *= 0.86;
   mus.flash *= 0.9;
 
-  // transição (fade pelo preto)
+  palStep(festa ? 0.02 : 0.07);
+  // transição. Na mão: fade rápido pelo preto. No automático: o visual antigo se
+  // desfaz devagar em eco (rastros) enquanto o novo nasce por baixo
   if (trans.phase === "out") {
-    trans.k -= 0.06;
+    trans.k -= festa ? 0.014 : 0.06;
     if (trans.k <= 0) {
       trans.k = 0;
       setMode(trans.next);
@@ -4134,7 +4169,7 @@ function updateMusic(bass, mid, beat, high = 0) {
       trans.phase = "in";
     }
   } else if (trans.phase === "in") {
-    trans.k += 0.04;
+    trans.k += festa ? 0.009 : 0.04;
     if (trans.k >= 1) {
       trans.k = 1;
       trans.phase = "none";
@@ -4159,22 +4194,25 @@ function updateMusic(bass, mid, beat, high = 0) {
   const tu = trail.uniforms;
   const noTrail = figMode || MODES[mode].group === totMode.group;
   const autoTrail = festa && autoCfg.trails && !noTrail ? (mus.state === "drop" ? 1 : mus.state === "break" ? 0.9 : 0.75) : 0;
-  const trailT = Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
+  const melting = festa && trans.phase !== "none";
+  const trailT = melting ? 1 : Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
   tu.uAmt.value += (trailT - tu.uAmt.value) * 0.08;
-  tu.uZoom.value = 1.008 + bass * 0.03 + mus.pulse * 0.012;
+  const soft = festa ? 0.55 : 1;
+  tu.uIn.value = festa ? trans.k * trans.k * (3 - 2 * trans.k) : 1;
+  tu.uZoom.value = 1.008 + (bass * 0.03 + mus.pulse * 0.012) * soft;
   tu.uRot.value = trailDir * (0.002 + mid * 0.012);
   tu.uHue.value = 0.012 + high * 0.04;
-  tu.uDecay.value = TRAIL_LEVELS[trailIdx] >= 1 || autoTrail >= 1 ? 0.955 : 0.92;
+  tu.uDecay.value = melting ? 0.972 : TRAIL_LEVELS[trailIdx] >= 1 || autoTrail >= 1 ? 0.955 : 0.92;
   mu.uAngle.value = t * 0.05 + (mus.bpm ? mus.beats * 0.02 : 0);
-  mu.uZoom.value = 1 + mus.pulse * 0.022;
-  mu.uChroma.value = mus.pulse * 0.006 + mus.flash * 0.02;
+  mu.uZoom.value = 1 + mus.pulse * 0.022 * soft;
+  mu.uChroma.value = (mus.pulse * 0.006 + mus.flash * 0.02) * soft;
   const dyn = mus.eL > 0.01 ? Math.min(1.6, mus.eS / mus.eL) : 1;
   const tExpo = mus.state === "break" ? 0.72 : 0.9 + dyn * 0.12;
   mu.uExpo.value += (tExpo - mu.uExpo.value) * 0.05;
-  const tSat = mus.state === "break" ? 0.9 : mus.state === "drop" ? 1.25 : 1.1;
+  const tSat = mus.state === "break" ? 0.9 : mus.state === "drop" ? (festa ? 1.15 : 1.25) : 1.1;
   mu.uSat.value += (tSat - mu.uSat.value) * 0.05;
   mu.uFlash.value = mus.flash * 0.35;
-  mu.uFade.value = trans.k;
+  mu.uFade.value = festa ? 1 : trans.k;
 }
 window.toggleFesta = () => {
   festa = !festa;
