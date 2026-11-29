@@ -2126,6 +2126,15 @@ function addImage(url) {
         (tarotPools.kalifull ||= []).push(tx);
         return;
       }
+      if (name.startsWith("fogo-")) {
+        try {
+          addFire(tx.image);
+        } catch (e) {
+          nlog(`fogo: falhou ${name}: ${e.message}`);
+        }
+        tx.dispose();
+        return;
+      }
       if (name.startsWith("tribal-") || name.startsWith("irezumi-")) {
         const asp = tx.userData.aspect;
         let out = tx, oval = 1;
@@ -3385,7 +3394,74 @@ flameCv.height = 512;
 const flameTex = new THREE.CanvasTexture(flameCv);
 flameTex.minFilter = THREE.LinearMipmapLinearFilter;
 flameTex.generateMipmaps = true;
+const fireCv = document.createElement("canvas");
+fireCv.width = 1024;
+fireCv.height = 1024;
+const fireAtlas = new THREE.CanvasTexture(fireCv);
+fireAtlas.minFilter = THREE.LinearFilter;
+let fireN = 0;
+const fireUsers = [];
+// uma chama que a pessoa pôs na pasta: tira o fundo e guarda numa célula do atlas.
+// Chama colorida (vermelha sobre claro) fica com a cor dela; silhueta preta vira vermelha
+function addFire(img) {
+  if (fireN >= 8) return;
+  const cw = 256, chh = 512;
+  const cv = document.createElement("canvas");
+  cv.width = cw;
+  cv.height = chh;
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  const k = Math.min(cw / img.width, chh / img.height) * 0.96;
+  const w = img.width * k, h = img.height * k;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, cw, chh);
+  g.drawImage(img, (cw - w) / 2, chh - h, w, h);
+  const im = g.getImageData(0, 0, cw, chh);
+  const d = im.data;
+  let redness = 0;
+  for (let i = 0; i < d.length; i += 4) redness += Math.max(0, d[i] - Math.max(d[i + 1], d[i + 2]));
+  const isRed = redness / (d.length / 4) > 10;
+  const y0 = chh - h;
+  for (let y = 0; y < chh; y++)
+    for (let x = 0; x < cw; x++) {
+      const i = (y * cw + x) * 4;
+      const r = d[i], gg = d[i + 1], b = d[i + 2];
+      if (isRed) {
+        const a = Math.min(1, Math.max(0, (r - Math.max(gg, b) - 22) / 55));
+        d[i] = Math.min(255, r * 1.08);
+        d[i + 3] = a * 255;
+      } else {
+        const lum = 0.3 * r + 0.59 * gg + 0.11 * b;
+        let a = Math.min(1, Math.max(0, (150 - lum) / 90));
+        // sobra de outra chama que entrou no canto do recorte
+        const ty = (y - y0) / Math.max(1, h);
+        if (ty < 0.13 && x > cw * 0.72) a = 0;
+        // de baixo pra cima: vermelho fundo, vermelho vivo, ponta alaranjada
+        const up = 1 - ty;
+        d[i] = 150 + 105 * Math.min(1, up * 1.6);
+        d[i + 1] = 8 + 70 * Math.max(0, up - 0.45);
+        d[i + 2] = 8 + 14 * Math.max(0, up - 0.6);
+        d[i + 3] = a * 255;
+      }
+    }
+  g.putImageData(im, 0, 0);
+  const fg = fireCv.getContext("2d");
+  fg.drawImage(cv, (fireN % 4) * cw, Math.floor(fireN / 4) * chh);
+  fireN++;
+  fireAtlas.needsUpdate = true;
+  for (const m of fireUsers) m.u.uFireN.value = fireN;
+}
+// leitura do atlas: pick escolhe a chama, f = posição dentro dela (y de baixo pra cima)
+const FIRE_LIB = `
+  uniform sampler2D uFire; uniform float uFireN;
+  vec4 fireSprite(float pick, vec2 f){
+    float cell = min(floor(fract(pick) * uFireN), uFireN - 1.0);
+    vec2 cr = vec2(mod(cell, 4.0), floor(cell / 4.0));
+    vec2 t = vec2((cr.x + clamp(f.x, 0.02, 0.98)) / 4.0, 1.0 - (cr.y + 1.0) / 2.0 + clamp(f.y, 0.01, 0.99) / 2.0);
+    return texture2D(uFire, t) * step(0.0, f.x) * step(f.x, 1.0) * step(0.0, f.y) * step(f.y, 1.0);
+  }
+`;
 const kalMode = makePsy(`
+  ${FIRE_LIB}
   uniform sampler2D uImg; uniform float uAsp; uniform float uHas; uniform float uShatter; uniform float uZoom; uniform vec2 uPiv; uniform float uFace; uniform float uFan; uniform sampler2D uFlame;
   vec2 kh2(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
   float kn(vec2 p){
@@ -3445,7 +3521,7 @@ const kalMode = makePsy(`
     f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
     vec3 col = vec3(0.0);
     vec2 fireUV = vec2(0.0, -1.0);
-    float fireGate = 0.0;
+    float fireGate = 0.0, firePick = 0.0;
     float s0 = pow(3.0, f);
     if (uFace < 0.5) {
       // versão original: quatro cópias aninhadas, janela dentro de janela
@@ -3482,6 +3558,18 @@ const kalMode = makePsy(`
         float rad = 0.4 * s1 * (1.0 + 4.0 * smoothstep(0.82, 1.0, f));
         float dd = length((p - uPiv) * vec2(1.2, 1.0));
         float al = smoothstep(rad, rad * 0.72, dd) * born;
+        if (uFireN > 0.5) {
+          // arco de fogo: as chamas de tatuagem em volta do arco, cada uma com a sua altura
+          vec2 dv = (p - uPiv) * vec2(1.2, 1.0);
+          float ang = atan(dv.y, dv.x);
+          float sec = (ang + uTime * 0.04) / (2.0 * PI) * 10.0;
+          float tid = floor(sec);
+          float hgt = 1.0 + 0.3 * sin(tid * 2.4 + uTime * 1.0) + uBeat * 0.12;
+          fireUV = vec2(fract(sec), (dd - rad * 0.86) / max(rad * hgt, 0.01));
+          fireUV.x += 0.04 * sin(fireUV.y * 3.0 - uTime * 2.0 + tid) * fireUV.y;
+          firePick = fract(sin(tid * 91.7) * 43758.5);
+          fireGate = born * (1.0 - smoothstep(0.93, 1.0, f));
+        }
         col = mix(col, pic((p - uPiv) / s1 + uPiv), al);
       }
     }
@@ -3504,10 +3592,16 @@ const kalMode = makePsy(`
     vec3 duo = mix(uv3(0.62) * 0.7, uv3(0.08) * 1.2, dt) * (0.6 + 0.6 * dl);
     col = mix(col, duo, 0.72);
     col *= 0.9 + uBeat * 0.12;
+    // a tinta do arco de fogo vai por cima de tudo, com a cor original da chama
+    if (fireGate > 0.0) {
+      vec4 sp = fireSprite(firePick, fireUV);
+      col = mix(col, sp.rgb, sp.a * fireGate);
+    }
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(kalMode.u, { uFlame: { value: flameTex }, uFan: { value: 0 }, uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uShatter: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.24) }, uFace: { value: 1 } });
+Object.assign(kalMode.u, { uFire: { value: fireAtlas }, uFireN: { value: 0 }, uFlame: { value: flameTex }, uFan: { value: 0 }, uImg: { value: null }, uAsp: { value: 0.7 }, uHas: { value: 0 }, uShatter: { value: 0 }, uZoom: { value: 0 }, uPiv: { value: new THREE.Vector2(0, 0.24) }, uFace: { value: 1 } });
+fireUsers.push(kalMode);
 const kalSt = { shatter: 0, last: null, picked: -99, dir: 1 };
 function kalPick() {
   const all = tarotPools.kalifull || [];
@@ -4478,6 +4572,7 @@ function triPick() {
 // com fio preto grosso; atrás, sol vermelho, barras de vento em nanquim e ondas em
 // escama; chamas desenhadas subindo, cada uma com a altura de uma faixa do som.
 const ireMode = makePsy(`
+  ${FIRE_LIB}
   uniform sampler2D uF; uniform float uFAsp; uniform float uOv; uniform sampler2D uFn; uniform float uFnAsp; uniform float uOvN;
   uniform float uMix; uniform float uHas; uniform float uEn; uniform sampler2D uFlame;
   float ih1(float x){ return fract(sin(x * 127.1) * 43758.5453); }
@@ -4515,6 +4610,7 @@ const ireMode = makePsy(`
     float fx = fract(sec);
     if (mod(tid, 2.0) > 0.5) fx = 1.0 - fx;
     fx += 0.06 * sin(fy * 3.0 - uTime * 2.2 + tid) * fy;
+    if (uFireN > 0.5) return fireSprite(ih1(tid * 3.3 + seed), vec2(fx, fy));
     vec3 ft = texture2D(uFlame, vec2(0.06 + fx * 0.88, fy)).rgb;
     vec3 ink = mix(vec3(0.7, 0.04, 0.04), vec3(0.96, 0.12, 0.07), smoothstep(0.0, 0.5, fy));
     ink = mix(ink, vec3(1.0, 0.42, 0.2), ft.b * 0.7);
@@ -4596,7 +4692,8 @@ const ireMode = makePsy(`
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-Object.assign(ireMode.u, { uF: { value: null }, uFAsp: { value: 0.7 }, uOv: { value: 0 }, uFn: { value: null }, uFnAsp: { value: 0.7 }, uOvN: { value: 0 }, uMix: { value: 1 }, uHas: { value: 0 }, uEn: { value: 0 }, uFlame: { value: flameTex } });
+Object.assign(ireMode.u, { uF: { value: null }, uFAsp: { value: 0.7 }, uOv: { value: 0 }, uFn: { value: null }, uFnAsp: { value: 0.7 }, uOvN: { value: 0 }, uMix: { value: 1 }, uHas: { value: 0 }, uEn: { value: 0 }, uFlame: { value: flameTex }, uFire: { value: fireAtlas }, uFireN: { value: 0 } });
+fireUsers.push(ireMode);
 const ireSt = { picked: -99, last: null };
 // mesma troca do tribal: a próxima figura toma o lugar em manchas
 function figPick(M, St, pool) {

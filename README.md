@@ -60,6 +60,8 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 
 **Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · mata · buda · catedral · devi · tribal · irezumi
 
+**Imagens suas:** arquivos postos na pasta de imagens (Mac: `~/Library/Application Support/Visia/images`) entram pelo começo do nome: `mata-` (floresta; havendo as suas, só elas são usadas), `tribal-`, `irezumi-`, `buda-`, `kali-` e `fogo-` (chamas em fundo claro ou xadrez; viram o arco de fogo da Kali e as chamas do irezumi).
+
 ### Suas imagens no tarô
 
 No Mac, coloque `.jpg` ou `.png` em `~/Library/Application Support/Visia/images` e elas entram no sorteio das cartas. Imagens com fundo liso recortam melhor.
