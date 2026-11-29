@@ -448,6 +448,7 @@ async function initAudio() {
 let curAc = null;
 let curSrc = null;
 let touchQuiet = 0, touchMsg = "";
+let micLost = false;
 const DEBUG_AUDIO = /[?&]debug\b/.test(location.search);
 const dbgEl = document.createElement("pre");
 if (DEBUG_AUDIO) {
@@ -480,6 +481,22 @@ async function startAnalysers(stream, label) {
   const srcRaw = ac.createMediaStreamSource(stream);
   curSrc = srcRaw;
   curStream = stream;
+  // iPhone: quando outro app começa a tocar, o iOS corta o microfone do Safari.
+  // Marca pra religar no próximo toque e avisa na tela.
+  if (IS_TOUCH) {
+    const tr0 = stream.getAudioTracks()[0];
+    const lost = () => {
+      if (curStream !== stream) return;
+      audioAsked = false;
+      micLost = true;
+    };
+    if (tr0) {
+      tr0.addEventListener("ended", lost);
+      tr0.addEventListener("mute", lost);
+      tr0.addEventListener("unmute", () => { micLost = false; });
+    }
+    micLost = false;
+  }
   // microfone (celular, navegador, Mac sem BlackHole) chega baixo: um ganho que se ajusta
   // sozinho leva o som a um nível em que a batida aparece. Som direto do sistema não passa por ele.
   const src = ac.createGain();
@@ -6910,7 +6927,7 @@ function animate() {
     if (IS_TOUCH && analyser && frame % 30 === 0 && !document.body.classList.contains("micerr")) {
       const asleep = curAc && curAc.state !== "running";
       touchQuiet = rawLevel < 0.0006 ? touchQuiet + 1 : 0;
-      const msg = asleep ? "toque na tela pra ligar o som" : touchQuiet > 12 ? "não estou ouvindo nada — aumente o som ou chegue mais perto da caixa" : "";
+      const msg = micLost ? "o iPhone pausou o microfone (outro app começou a tocar) — toque pra religar" : asleep ? "toque na tela pra ligar o som" : touchQuiet > 12 ? "não estou ouvindo nada — aumente o som ou chegue mais perto da caixa" : "";
       if (msg !== touchMsg) {
         touchMsg = msg;
         hud.className = msg ? "err" : "";
