@@ -252,6 +252,7 @@ const maestro = new ShaderPass({
     uT: { value: 0 },
     uTiles: { value: new THREE.Vector2(1, 1) },
     uTilePop: { value: 0 },
+    uTileMirror: { value: 0 },
   },
   vertexShader:
     "varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
@@ -260,7 +261,7 @@ const maestro = new ShaderPass({
     uniform float uSym; uniform float uSymMix; uniform float uAngle; uniform float uZoom;
     uniform float uExpo; uniform float uSat; uniform float uFade; uniform float uFlash;
     uniform vec3 uFlashCol; uniform float uChroma;
-    uniform vec2 uTiles; uniform float uTilePop;
+    uniform vec2 uTiles; uniform float uTilePop; uniform float uTileMirror;
     uniform float uWarp; uniform float uHueRot; uniform float uT;
     varying vec2 vUv;
     vec3 hueRot(vec3 c, float a){
@@ -268,14 +269,17 @@ const maestro = new ShaderPass({
       float ca = cos(a), sa = sin(a);
       return c * ca + cross(k, c) * sa + k * dot(k, c) * (1.0 - ca);
     }
-    // multiplicador: divide a tela em telas menores, vizinhas espelhadas (vira simetria)
+    // multiplicador: divide a tela em telas menores, todas iguais; a tecla E espelha as vizinhas
     vec2 tileUV(vec2 uv){
       if (uTiles.x * uTiles.y < 1.5) return uv;
       vec2 g = uv * uTiles;
-      vec2 id = floor(g);
       vec2 l = fract(g);
-      if (mod(id.x, 2.0) > 0.5) l.x = 1.0 - l.x;
-      if (mod(id.y, 2.0) > 0.5) l.y = 1.0 - l.y;
+      // tecla E: telas vizinhas espelhadas (as emendas somem e vira simetria)
+      if (uTileMirror > 0.5) {
+        vec2 id = floor(g);
+        if (mod(id.x, 2.0) > 0.5) l.x = 1.0 - l.x;
+        if (mod(id.y, 2.0) > 0.5) l.y = 1.0 - l.y;
+      }
       float r = uTiles.y / uTiles.x;
       vec2 sc = r < 1.0 ? vec2(r, 1.0) : vec2(1.0, 1.0 / r);
       return 0.5 + (l - 0.5) * sc * (1.0 + uTilePop * 0.12);
@@ -3022,6 +3026,7 @@ sigSt.pieces = Array.from({ length: 4 }, sigPiece);
 // cromo: metal líquido espelhado (techno). Cinco gotas de cromo se fundem e se
 // separam; o que colore é o reflexo: tubos de neon e um estrobo que bate no kick.
 const croMode = makePsy(`
+  uniform float uEn; uniform float uKs; uniform float uR[5];
   float smin(float a, float b, float k){
     float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
     return mix(b, a, h) - k * h * (1.0 - h);
@@ -3031,11 +3036,11 @@ const croMode = makePsy(`
     float d = 10.0;
     for (int i = 0; i < 5; i++) {
       float fi = float(i);
-      vec3 c = vec3(sin(tt * 0.7 + fi * 1.3), cos(tt * 0.9 + fi * 2.1), sin(tt * 0.5 + fi * 0.7)) * (0.55 + uBass * 0.45);
-      d = smin(d, length(p - c) - (0.4 + 0.16 * fft(0.03 + fi * 0.09)), 0.5);
+      vec3 c = vec3(sin(tt * 0.7 + fi * 1.3), cos(tt * 0.9 + fi * 2.1), sin(tt * 0.5 + fi * 0.7)) * (0.6 + uEn * 0.4);
+      d = smin(d, length(p - c) - (0.4 + 0.16 * uR[i]), 0.5);
     }
-    // o kick arrepia a superfície
-    d += 0.035 * uBeat * sin(p.x * 9.0 + uTime * 6.0) * sin(p.y * 8.0) * sin(p.z * 7.0);
+    // o kick passa pela superfície como uma onda larga e lenta, não um arrepio
+    d += 0.022 * uKs * sin(p.x * 4.0 + uTime * 2.2) * sin(p.y * 3.5 - uTime * 1.7) * sin(p.z * 3.0);
     return d;
   }
   ${CHROME_ENV}
@@ -3056,7 +3061,7 @@ const croMode = makePsy(`
   }
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-    vec3 ro = vec3(0.0, 0.0, -3.4 + uBeat * 0.15);
+    vec3 ro = vec3(0.0, 0.0, -3.4 + uKs * 0.1);
     vec3 rd = normalize(vec3(uv, 1.5));
     mat2 ry = rot(uSpin * 0.15);
     ro.xz = ry * ro.xz;
@@ -3085,7 +3090,8 @@ const croMode = makePsy(`
     gl_FragColor = vec4(col, 1.0);
   }
 `);
-
+Object.assign(croMode.u, { uEn: { value: 0 }, uKs: { value: 0 }, uR: { value: [0, 0, 0, 0, 0] } });
+const croSt = { en: 0, k: 0, kT: 0 };
 
 // mahal: corredor infinito de arcos recortados de palácio indiano. Cada parede é
 // vazada em treliça de estrelas (jaali); a gente atravessa uma depois da outra,
@@ -4027,6 +4033,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "k" || e.key === "K") {
     window.toggleSym();
   }
+  if (e.key === "e" || e.key === "E") window.toggleTileMirror();
 });
 
 
@@ -4268,6 +4275,18 @@ cfgEl.addEventListener("click", (e) => {
 window.toggleCfg = () => {
   const open = document.body.classList.toggle("cfg");
   if (open) renderCfg();
+};
+let tileMirror = false;
+try {
+  tileMirror = localStorage.getItem("visia.tileMirror") === "1";
+} catch {}
+maestro.uniforms.uTileMirror.value = tileMirror ? 1 : 0;
+window.toggleTileMirror = () => {
+  tileMirror = !tileMirror;
+  maestro.uniforms.uTileMirror.value = tileMirror ? 1 : 0;
+  try {
+    localStorage.setItem("visia.tileMirror", tileMirror ? "1" : "0");
+  } catch {}
 };
 window.toggleSym = () => {
   symOn = !symOn;
@@ -4692,39 +4711,55 @@ function animate() {
         u.uFigIn.value = Math.min(1, u.uFigIn.value + 0.03);
       }
     }
+    if (pm === croMode) {
+      // grave, kick e tamanho de cada gota chegam amortecidos: metal pesado não treme
+      const C = croSt;
+      C.en += (bass - C.en) * 0.04;
+      if (beat) C.kT = 1;
+      C.kT *= 0.93;
+      C.k += (C.kT - C.k) * 0.12;
+      u.uEn.value = C.en;
+      u.uKs.value = C.k;
+      for (let i = 0; i < 5; i++) {
+        const amp = freq[Math.floor((0.03 + i * 0.09) * freq.length)] / 255;
+        u.uR.value[i] += (amp - u.uR.value[i]) * 0.05;
+      }
+    }
     if (pm === sigMode) {
       const S = sigSt;
       if (beat) {
-        S.kick = 0.35 + bass * 0.45;
+        S.kickT = 0.35 + bass * 0.45;
         // a cada 8 batidas uma das peças troca de forma
         if (mus.beats % 8 === 0) {
           const k = (mus.beats / 8) % 4;
           Object.assign(S.pieces[k], { spikes: sigPiece().spikes });
         }
       }
-      S.kick *= 0.9;
-      // o relógio das órbitas anda com a música
-      S.clock += 0.016 * (0.35 + bass * 0.9 + mid * 0.4);
+      // o kick chega e sai em rampa: as peças são atraídas, não arrancadas do lugar
+      S.kickT = (S.kickT || 0) * 0.94;
+      S.kick += (S.kickT - S.kick) * 0.1;
+      // o relógio das órbitas anda com a música, pela energia amortecida
+      S.vel = (S.vel ?? 0.6) + (0.4 + bass * 0.6 + mid * 0.3 - (S.vel ?? 0.6)) * 0.03;
+      S.clock += 0.016 * S.vel;
       S.pieces.forEach((pc, g) => {
-        // no kick todas são puxadas pro centro: colidem, fundem e soltam
-        const spread = 1 - S.kick * 0.75;
+        const spread = 1 - S.kick * 0.5;
         const G = u.uG.value[g];
         G.x = Math.sin(S.clock * pc.fx + pc.px) * 2.5 * spread;
         G.y = Math.sin(S.clock * pc.fy + pc.py) * 1.25 * spread;
         G.z = Math.sin(S.clock * pc.fz + pc.pz) * 0.7;
-        pc.rot += pc.spin * 0.016 * (0.6 + mid * 2 + S.kick * 4);
+        pc.rot += pc.spin * 0.016 * (0.5 + S.vel * 1.3 + S.kick * 1.5);
         G.w = pc.rot;
         pc.spikes.forEach((sp, i) => {
           const amp = freq[4 + (g * 4 + i) * 6] / 255;
-          const len = sp.len * (0.75 + amp * 0.5) + S.kick * 0.25;
+          const len = sp.len * (0.8 + amp * 0.35) + S.kick * 0.2;
           const v = u.uSp.value[g * 4 + i];
-          v.x += (sp.dir.x * len - v.x) * 0.1;
-          v.y += (sp.dir.y * len - v.y) * 0.1;
-          v.z += (sp.dir.z * len - v.z) * 0.1;
-          v.w += (sp.rad * (0.9 + bass * 0.25) - v.w) * 0.1;
+          v.x += (sp.dir.x * len - v.x) * 0.045;
+          v.y += (sp.dir.y * len - v.y) * 0.045;
+          v.z += (sp.dir.z * len - v.z) * 0.045;
+          v.w += (sp.rad * (0.95 + S.vel * 0.12) - v.w) * 0.045;
         });
       });
-      u.uTwist.value = 0.32 + Math.sin(t * 0.3) * 0.15 + mid * 0.1;
+      u.uTwist.value = 0.32 + Math.sin(t * 0.3) * 0.15 + (S.vel - 0.6) * 0.1;
     }
     if (pm === cosMode) {
       // a forma do fractal muda a cada 16 batidas (de leve: muda tudo com pouco)
@@ -4901,6 +4936,7 @@ function animate() {
       chip("W", warpBoost > 1.5 ? "derrete muito" : "derrete", warpBoost > 0) +
       chip("= −", tiles > 1 ? `${tiles} telas` : "telas", tiles > 1) +
       chip("A", "telas auto", autoTiles) +
+      chip("E", "espelhar telas", tileMirror) +
       chip("G", "glitch", glitchWanted) +
       `</div>` +
       `<div class="row dim">${key("1–9 0 [ ] Z X V B N")}visual ${key("M")}próximo ${key("C")}cor ${key("F")}tela cheia ${key("S")}programar auto ${key("H")}esconde ${key("Q")}sair</div>`;

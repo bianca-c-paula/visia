@@ -45,6 +45,7 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 | `6` de novo (no tarô) | vira a carta |
 | `=` / `-` | multiplica a tela (2, 4, 8 … até 4096 telas espelhadas) / divide |
 | `A` | multiplicador automático: muda o número de telas a cada 8 batidas |
+| `E` | espelha as telas vizinhas do multiplicador (desligado: cópias iguais) |
 | `T` | rastros de ácido: cada quadro deixa um eco que cresce, gira e muda de cor (desligado → leve → forte) |
 | `W` | derrete: a imagem inteira ondula mais forte |
 | `M` | próximo visual |
