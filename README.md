@@ -44,7 +44,7 @@
   <img src="docs/devi.jpg" width="32%" alt="devi" />
 </p>
 
-O Visia escuta o som que está tocando e desenha em tempo real. São 23 visuais que acompanham a batida, o BPM e as mudanças da música.
+O Visia escuta o som que está tocando e desenha em tempo real. São 25 visuais que acompanham a batida, o BPM e as mudanças da música.
 
 Feito pra ser confortável de assistir: sem estrobo, sem flash branco, a tela não pulsa inteira no kick (cada objeto reage por conta própria) e o brilho nunca estoura.
 
@@ -98,7 +98,7 @@ Baixe a versão mais recente em **[Releases](https://github.com/bianca-c-paula/v
 | `H` | esconde/mostra o painel de comandos |
 | `Q` | sair |
 
-**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · mata · buda · catedral · devi · tribal · fera · relevo · fractal
+**Visuais:** nebulosa · portal · goa · yantra · kolam · tarô · tecido · lótus · hórus · cosmos · cromo · sigilo · mahal · kali · om · mata · buda · catedral · devi · tribal · fera · relevo · fractal · orb · ferrofluido
 
 **Imagens suas:** arquivos postos na pasta de imagens (Mac: `~/Library/Application Support/Visia/images`) entram pelo começo do nome: `mata-` (floresta; havendo as suas, só elas são usadas), `tribal-`, `buda-`, `kali-` e `fera-`.
 
@@ -135,6 +135,6 @@ Visia listens to whatever is playing on your computer and draws in real time: 23
 - **Mac (macOS 13+):** install [BlackHole 2ch](https://existential.audio/blackhole/), unzip `Visia-mac.zip`, move Visia to Applications. The app is not notarized: on first launch go to **System Settings → Privacy & Security → Open Anyway** (or run `xattr -dr com.apple.quarantine /Applications/Visia.app`). Allow microphone access; it only reads BlackHole. While open, Visia creates a "Visia (som + visual)" output (your speakers + BlackHole) and restores your audio settings when it quits.
 - **Windows 10/11:** run `Visia-Setup-x.y.z.exe`. If SmartScreen warns, choose **More info → Run anyway**. System audio is captured directly, no driver needed.
 
-**Keys:** `1`–`0`, `[`, `]`, `Z`, `X`, `V`, `B`, `N`, `Y`, `U`, `I`, `L`, `J` visuals · `6` again flips the tarot card · `=`/`-` multiply/divide screens · `A` auto-multiply · `T` trails · `W` melt · `M` next · `C` colors · `K` symmetry · `P` performance mode (clean output + auto-VJ) · `R` relax mode (calm visuals only, slow and soft) · `G` glitch · `F` fullscreen · `Q` quit.
+**Keys:** `1`–`0`, `[`, `]`, `Z`, `X`, `V`, `B`, `N`, `Y`, `U`, `I`, `L`, `J`, `O`, `.`, `,` visuals · `6` again flips the tarot card · `=`/`-` multiply/divide screens · `A` auto-multiply · `T` trails · `W` melt · `M` next · `C` colors · `K` symmetry · `P` performance mode (clean output + auto-VJ) · `R` relax mode (calm visuals only, slow and soft) · `G` glitch · `F` fullscreen · `Q` quit.
 
 Code: MIT. Images: public domain / CC0, plus a few CC BY photos credited by author, see [CREDITS.md](CREDITS.md).
