@@ -3746,7 +3746,24 @@ const kalMode = makePsy(`
     float dl = dot(col, vec3(0.299, 0.587, 0.114));
     float gr = kh2(floor(vUv * uRes / 2.0)).x - 0.5;
     float dt = smoothstep(0.22, 0.62, dl + gr * 0.16);
-    vec3 duo = mix(uv3(0.62) * 0.95, uv3(0.08) * 1.3, dt) * (0.75 + 0.6 * dl);
+    // as duas tintas saem da paleta inteira: sombra = a cor mais escura, luz = a mais
+    // viva (clara e saturada, não o branco). Assim nunca ficam duas cores claras e a
+    // figura não some (gelo e cromo davam azul e branco sem kali)
+    vec3 dk = vec3(1.0), lt = vec3(0.0);
+    float ldk = 9.0, slt = -1.0;
+    for (int i = 0; i < 12; i++) {
+      vec3 c = texture2D(uPalTex, vec2((float(i) + 0.5) / 12.0, 0.5)).rgb;
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b));
+      float sc = (mx - mn) / max(mx, 0.001) * 0.7 + l * 0.5;
+      if (l < ldk) { ldk = l; dk = c; }
+      if (sc > slt) { slt = sc; lt = c; }
+    }
+    // sombra bem escura e luz em ~0,5 de brilho: contraste firme sem estourar
+    dk *= min(1.0, 0.09 / max(ldk, 0.001));
+    float llt = dot(lt, vec3(0.299, 0.587, 0.114));
+    lt = min(lt * clamp(0.5 / max(llt, 0.001), 0.6, 2.2), vec3(1.0));
+    vec3 duo = mix(dk, lt, dt) * (0.75 + 0.6 * dl);
     col = mix(col, duo, 0.66);
     col *= 1.12 + uBeat * 0.1;
     // agudos: as joias e as partes claras ganham brilho
@@ -5132,53 +5149,56 @@ const floMode = makePsy(`
   uniform float uBs; uniform float uTw; uniform float uFlow;
   // furta-cor: o arco-íris inteiro, girando com o ângulo e o nível
   vec3 iri(float t){ return 0.5 + 0.5 * cos(6.2832 * (t + vec3(0.0, 0.33, 0.67))); }
-  // uma camada do fractal, numa escala
-  vec3 fr(vec2 uv, float sc){
-    // simetria nos dois eixos, com o eixo horizontal mandando
-    vec2 z = abs(uv) * vec2(0.9, 1.35) * sc;
-    // o parâmetro anda sempre, sem degrau: a forma se rearruma escorrendo
-    vec2 c = vec2(0.62 + 0.14 * sin(uMorph * 0.13) + 0.03 * uBs, 0.48 + 0.14 * cos(uMorph * 0.09) + 0.03 * uTw);
+  // O fractal é desenhado num túnel: o ângulo em volta do centro e a
+  // profundidade (log da distância). Andar na profundidade faz as formas
+  // nascerem no centro e passarem por você acelerando até a borda, sem fim:
+  // é o desenho que te leva, não uma imagem dando zoom. Os fios engrossam com
+  // o som e faixas de cor correm por eles.
+  float tri(float x){ return abs(fract(x) - 0.5) * 2.0; }
+  vec3 fr(vec2 uv){
+    vec2 q = abs(uv) * vec2(0.85, 1.2);
+    float rr = length(q);
+    // simetria nos dois eixos: o quarto de volta se espelha nas duas pontas
+    float ang = atan(q.y, q.x) / (PI * 0.5);
+    float depth = log(rr + 1e-4) * 0.62 - uFlow;
+    // a profundidade vai e volta dentro do fractal, mas na tela tudo corre pra fora
+    vec2 z = vec2(0.15 + ang * 1.5, 0.2 + tri(depth * 0.5) * 1.9);
+    z = rot(0.35 * sin(uMorph * 0.05)) * z;
+    vec2 c = vec2(0.62 + 0.14 * sin(uMorph * 0.13) + 0.04 * uBs, 0.48 + 0.14 * cos(uMorph * 0.09) + 0.03 * uTw);
     vec3 col = vec3(0.0);
-    float rr = length(uv);
     for (int i = 0; i < 8; i++) {
       float fi = float(i);
       z = abs(z) / clamp(dot(z, z), 0.05, 6.0) - c;
       // médios e agudos torcem cada nível, um pra cada lado
       z = rot(uTw * 0.14 * (mod(fi, 2.0) < 0.5 ? 1.0 : -1.0)) * z;
-      // fios: perto dos eixos e de um círculo; níveis fundos = fios mais finos
-      float k = 26.0 + fi * 16.0;
+      // cada nível engrossa com a sua faixa do som (o fio vira fita)
+      float k = (22.0 + fi * 14.0) / (1.0 + 2.0 * uL[i]);
       float line = exp(-k * abs(z.y)) + 0.6 * exp(-k * abs(z.x));
-      float arc = exp(-k * abs(length(z) - 0.6));
-      // o som engrossa de leve o nível, sem acender e apagar
-      float w = (0.95 + 0.3 * uL[i]) / (1.0 + fi * 0.1);
-      vec3 ci = iri(fi * 0.21 + length(z) * 0.7 + atan(z.y, z.x) * 0.16 + rr * 0.5 - uFlow * 0.35 + uHue);
+      float arc = exp(-k * abs(length(z) - 0.6 - 0.08 * uL[i]));
+      // faixas de cor correndo pelos fios junto com o fluxo
+      float ph = length(z) * 0.6 + depth * 0.9 + fi * 0.21;
+      float amp = fft(0.02 + fract(ph) * 0.5);
+      float w = (0.75 + 0.45 * amp) / (1.0 + fi * 0.1) / (1.0 + 0.7 * uL[i]);
+      vec3 ci = iri(ph + atan(z.y, z.x) * 0.16 + uHue);
       col += ci * (line * 0.6 + arc * 0.7) * w;
-      // pontos de luz onde os fios se cruzam
-      col += iri(fi * 0.21 + 0.5 + rr) * exp(-60.0 * dot(z, z)) * 0.7 * w;
+      // nós de luz onde os fios se cruzam, que incham com o som
+      col += iri(ph + 0.5) * exp(-60.0 / (1.0 + 2.0 * uL[i]) * dot(z, z)) * 0.6 * w;
     }
-    return col;
-  }
-  // duas camadas em escalas diferentes, uma nascendo no centro enquanto a outra
-  // some pra fora: o desenho corre de dentro pra fora sem parar
-  vec3 flow(vec2 uv){
-    float a = fract(uFlow), b = fract(uFlow + 0.5);
-    vec3 ca = fr(uv, 2.3 * exp(-a * 1.6));
-    vec3 cb = fr(uv, 2.3 * exp(-b * 1.6));
-    float wa = sin(PI * a), wb = sin(PI * b);
-    wa *= wa; wb *= wb;
-    return (ca * wa + cb * wb) / (wa + wb);
+    // lá no fundo o detalhe fica fino demais: vira um brilho calmo
+    float far = smoothstep(0.03, 0.2, rr);
+    return col * far + iri(-uFlow * 0.5 + uHue) * (1.0 - far) * 0.25;
   }
   void main(){
     vec2 uv = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
-    vec3 col = flow(uv);
-    // eixo de luz no meio, como um horizonte, correndo pra fora
-    col += iri(abs(uv.x) * 0.9 - uFlow * 0.8 + uHue) * exp(-abs(uv.y) * 90.0) * smoothstep(0.75, 0.1, abs(uv.x)) * 0.55;
+    // duas amostras: os fios finos não cintilam
+    vec2 e = vec2(0.5 / uRes.y, 0.0);
+    vec3 col = 0.5 * (fr(uv + e.xy * 0.5) + fr(uv - e.xy * 0.5 + e.yx * 0.5));
     // preto de verdade entre os fios, cor mais viva
     col = max(col - 0.1, 0.0) * 0.8;
     float g = dot(col, vec3(0.33));
     col = max(mix(vec3(g), col, 1.5), 0.0);
     // some pras bordas, sem moldura
-    col *= smoothstep(1.15, 0.5, length(uv * vec2(0.85, 1.25)));
+    col *= smoothstep(1.2, 0.55, length(uv * vec2(0.85, 1.25)));
     col = col / (1.0 + max(max(col.r, col.g), col.b) * 0.55);
     gl_FragColor = vec4(col, 1.0);
   }
@@ -5729,11 +5749,13 @@ if (IS_TOUCH) {
   btn("›", () => step(1));
   btn("cor", () => window.cyclePalette());
   const autoB = btn("auto", () => window.toggleFesta());
+  const relaxBtn = btn("relax", () => window.toggleRelax());
   btn("telas", () => setTiles(tileIdx >= 4 ? 0 : tileIdx + 1));
   document.body.appendChild(bar);
   const paintBar = () => {
     nameEl.textContent = MODES[mode].name;
     autoB.classList.toggle("on", festa);
+    relaxBtn.classList.toggle("on", relax);
   };
   setInterval(paintBar, 500);
   let barT = 0;
@@ -5799,6 +5821,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "p" || e.key === "P") {
     window.toggleFesta();
   }
+  if (e.key === "r" || e.key === "R") window.toggleRelax();
   if (e.key === "k" || e.key === "K") {
     window.toggleSym();
   }
@@ -5821,6 +5844,12 @@ const mus = {
   flash: 0,
 };
 let festa = false;
+// relax (tecla R): só visuais calmos, tudo mais lento, a música chega amaciada,
+// sem flash nem glitch; troca sozinho de visual (a cada ~90 s) e de cor (~2 min)
+let relax = false;
+let relaxPalT = 0;
+const relaxF = new Float32Array(1024);
+const relaxB = { b: 0, m: 0, h: 0, beatN: 0 };
 let symOn = false;
 let symMix = 0;
 let lastSwitchBeat = 0;
@@ -5879,7 +5908,8 @@ function onBreak() {
 }
 function onDrop() {
   // ênfase: flash + visual intenso + paleta nova. No automático o flash é só um sopro de luz
-  mus.flash = 0.3;
+  mus.flash = relax ? 0 : 0.3;
+  if (relax) return;
   if (autoTiles || (festa && autoCfg.tiles)) {
     autoTileStep = 0;
     setTiles(0);
@@ -5937,14 +5967,25 @@ function updateMusic(bass, mid, beat, high = 0) {
     lastSwitchT = t;
     autoSwitch(() => true, true);
   }
+  // relax: um visual calmo novo a cada ~90 s, cor nova a cada ~2 min
+  if (relax && trans.phase === "none" && t - lastSwitchT > 90) {
+    lastSwitchT = t;
+    const next = pickMode((m) => m.calm);
+    if (next !== mode && MODES[next].calm) goMode(next);
+  }
+  if (relax && t - relaxPalT > 120) {
+    relaxPalT = t;
+    nextPalette();
+  }
   mus.pulse *= 0.86;
   mus.flash *= 0.9;
 
-  palStep(festa ? 0.02 : 0.07);
+  const slowT = festa || relax;
+  palStep(relax ? 0.006 : festa ? 0.02 : 0.07);
   // transição. Na mão: fade rápido pelo preto. No automático: o visual antigo se
   // desfaz devagar em eco (rastros) enquanto o novo nasce por baixo
   if (trans.phase === "out") {
-    trans.k -= festa ? 0.014 : 0.06;
+    trans.k -= relax ? 0.006 : festa ? 0.014 : 0.06;
     if (trans.k <= 0) {
       trans.k = 0;
       setMode(trans.next);
@@ -5952,7 +5993,7 @@ function updateMusic(bass, mid, beat, high = 0) {
       trans.phase = "in";
     }
   } else if (trans.phase === "in") {
-    trans.k += festa ? 0.009 : 0.04;
+    trans.k += relax ? 0.004 : festa ? 0.009 : 0.04;
     if (trans.k >= 1) {
       trans.k = 1;
       trans.phase = "none";
@@ -5984,14 +6025,14 @@ function updateMusic(bass, mid, beat, high = 0) {
   const noTrail = figMode || MODES[mode].group === totMode.group;
   // rastro no automático: curto no trecho calmo, longo no trecho cheio, sonhador no break
   const autoTrail = festa && autoCfg.trails && !noTrail ? (mus.state === "break" ? 0.92 : 0.4 + mus.inten * 0.6) : 0;
-  const melting = festa && trans.phase !== "none";
+  const melting = slowT && trans.phase !== "none";
   const trailT = melting ? 1 : Math.max(TRAIL_LEVELS[trailIdx], autoTrail);
   tu.uAmt.value += (trailT - tu.uAmt.value) * (festa ? 0.025 : 0.08);
   const photoMode = [mtaMode.group, budMode.group, devMode.group, gotMode.group, triMode.group, ireMode.group, ferMode.group].includes(MODES[mode].group);
   // a tela inteira não pulsa mais junto no kick (a pedido): quem pulsa são os objetos
   // de cada visual. Fica só um resto mínimo de zoom
   const soft = 0.12;
-  tu.uIn.value = festa ? trans.k * trans.k * (3 - 2 * trans.k) : 1;
+  tu.uIn.value = slowT ? trans.k * trans.k * (3 - 2 * trans.k) : 1;
   tu.uZoom.value = 1.008 + (bass * 0.03 + mus.pulse * 0.012) * soft;
   tu.uRot.value = trailDir * (0.002 + mid * 0.012);
   tu.uHue.value = 0.012 + high * 0.04;
@@ -6003,13 +6044,27 @@ function updateMusic(bass, mid, beat, high = 0) {
   const dyn = mus.eL > 0.01 ? Math.min(1.6, mus.eS / mus.eL) : 1;
   const tExpo = mus.state === "break" ? 0.72 : 0.9 + dyn * 0.12;
   mu.uExpo.value += (tExpo - mu.uExpo.value) * 0.05;
-  const tSat = mus.state === "break" ? 0.9 : mus.state === "drop" ? (festa ? 1.15 : 1.25) : 1.1;
-  mu.uSat.value += (tSat - mu.uSat.value) * 0.05;
+  const tSat = relax ? 0.95 : mus.state === "break" ? 0.9 : mus.state === "drop" ? (festa ? 1.15 : 1.25) : 1.1;
+  mu.uSat.value += (tSat - mu.uSat.value) * (relax ? 0.01 : 0.05);
   mu.uFlash.value = mus.flash * 0.35;
-  mu.uFade.value = festa ? 1 : trans.k;
+  mu.uFade.value = slowT ? 1 : trans.k;
 }
+window.toggleRelax = () => {
+  relax = !relax;
+  if (relax && festa) window.toggleFesta();
+  document.body.classList.toggle("relax", relax);
+  lastSwitchT = t;
+  relaxPalT = t;
+  if (relax) {
+    setTiles(0);
+    glitchWanted = false;
+    // entra já num visual calmo
+    if (!MODES[mode].calm) goMode(pickMode((m) => m.calm));
+  }
+};
 window.toggleFesta = () => {
   festa = !festa;
+  if (festa && relax) window.toggleRelax();
   symOn = festa && autoCfg.sym;
   if (!festa && autoCfg.tiles && !autoTiles) setTiles(0);
   document.body.classList.toggle("festa", festa);
@@ -6079,7 +6134,8 @@ let t = 0;
 let frame = 0;
 function animate() {
   requestAnimationFrame(animate);
-  t += 0.016;
+  // no relax o tempo de todos os visuais anda mais devagar
+  t += relax ? 0.016 * 0.55 : 0.016;
   frame++;
 
   let bass = 0,
@@ -6182,6 +6238,23 @@ function animate() {
 
   glitch.enabled = glitchWanted && bass > 0.8 && Math.random() < 0.1;
   updateMusic(bass, mid, beat, high);
+  // relax: a música chega amaciada nos visuais. Graves/médios/agudos e o espectro
+  // sobem e descem devagar, e só uma batida a cada quatro empurra os objetos
+  if (relax) {
+    const R = relaxB;
+    R.b += (bass * 0.6 - R.b) * 0.05;
+    R.m += (mid * 0.65 - R.m) * 0.05;
+    R.h += (high * 0.5 - R.h) * 0.05;
+    bass = R.b;
+    mid = R.m;
+    high = R.h;
+    if (beat) beat = R.beatN++ % 4 === 0;
+    const n = Math.min(freq.length, relaxF.length);
+    for (let i = 0; i < n; i++) {
+      relaxF[i] += (freq[i] * 0.7 - relaxF[i]) * 0.06;
+      freq[i] = relaxF[i];
+    }
+  }
 
   for (let i = 0; i < 512; i++) {
     fftData[i] = freq[i];
@@ -6543,8 +6616,8 @@ function animate() {
       const sp = 0.25 + F.en * 0.9 + F.vel * 0.55;
       F.flow += 0.016 * sp * 0.75;
       F.morph += 0.016 * (1.2 + F.en * 2.4 + F.vel * 1.2);
-      F.bs += (bass - F.bs) * 0.06;
-      F.tw += (mid * 0.6 + high * 0.8 - F.tw) * 0.05;
+      F.bs += (bass - F.bs) * 0.12;
+      F.tw += (mid * 0.6 + high * 0.8 - F.tw) * 0.08;
       u.uEn.value = F.en;
       u.uFlow.value = F.flow;
       u.uMorph.value = F.morph;
@@ -6552,7 +6625,7 @@ function animate() {
       u.uTw.value = F.tw;
       for (let i = 0; i < 8; i++) {
         const amp = freq[Math.floor((0.02 + i * 0.07) * freq.length)] / 255;
-        u.uL.value[i] += (amp - u.uL.value[i]) * 0.05;
+        u.uL.value[i] += (amp - u.uL.value[i]) * 0.16;
       }
     }
     if (pm === ferMode) {
@@ -6943,6 +7016,7 @@ function animate() {
       `<div class="row top"><b>${HUD_KEYS[mode] || ""} ${m.name}</b> · cor ${PALETTES[palIdx].name} · ${status}</div>` +
       `<div class="row">` +
       chip("P", "performance", festa) +
+      chip("R", "relax", relax) +
       chip("K", "simetria", symOn) +
       chip("T", trailIdx ? `rastros ${TRAIL_NAMES[trailIdx]}` : "rastros", trailIdx > 0) +
       chip("W", warpBoost > 1.5 ? "derrete muito" : "derrete", warpBoost > 0) +

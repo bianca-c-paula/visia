@@ -44,7 +44,7 @@
   }
   #hud .chip.on { background: #57ff3d; color: #04060a; opacity: 1; font-weight: 600; }
   #hud .chip.on kbd { border-color: rgba(4,6,10,0.5); }
-  body.festa #hud, body.nohud #hud { display: none; }
+  body.festa #hud, body.relax #hud, body.nohud #hud { display: none; }
   /* painel "programar o automático" */
   #cfg {
     position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center;
@@ -62,7 +62,7 @@
   }
   #cfg button.on { background: #57ff3d; border-color: #57ff3d; color: #04060a; opacity: 1; font-weight: 600; }
   #cfg .foot { margin-top: 18px; text-align: right; }
-  body.festa { cursor: none; }
+  body.festa, body.relax { cursor: none; }
   /* celular: sem rolagem nem zoom do navegador; barra de toque embaixo */
   html.touch, html.touch body { position: fixed; inset: 0; touch-action: none; overscroll-behavior: none; -webkit-user-select: none; user-select: none; }
   #touchbar {
@@ -107,6 +107,7 @@
       <b style="color:#b026ff">G</b> &nbsp;glitch<br/>
       <b style="color:#ff9933">P</b> &nbsp;&nbsp;performance mode&emsp;
       <b style="color:#ff9933">K</b> &nbsp;simetria<br/>
+      <b style="color:#ff9933">R</b> &nbsp;&nbsp;modo relax<br/>
       <b style="color:#00d1c1">=</b> &nbsp;&nbsp;multiplica telas&emsp;
       <b style="color:#00d1c1">-</b> &nbsp;divide<br/>
       <b style="color:#00d1c1">A</b> &nbsp;&nbsp;multiplicador automático&emsp;
