@@ -4,10 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
-OUT="$ROOT/dist"
+OUT="${VISIA_OUT:-$ROOT/dist}"
 APP="$OUT/Visia.app"
 TMP="$(mktemp -d)"
 
+mkdir -p "$OUT"
 rm -rf "$APP" "$OUT/Visia-mac.zip"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 

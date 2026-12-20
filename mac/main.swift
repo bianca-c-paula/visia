@@ -125,6 +125,24 @@ enum OutputSetup {
         return dev
     }
 
+    // quanto a saída atual demora pra soar (s). Bluetooth passa de 0,2 s; o BlackHole
+    // recebe o som na hora, então o visual precisa esperar esse tanto
+    static func outputDelay() -> Double {
+        var dev = currentOutput()
+        if isEqMac(dev), let agg = aggregateDevice() { dev = agg }
+        func frames(_ obj: AudioObjectID, _ sel: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope) -> UInt32 {
+            var a = AudioObjectPropertyAddress(mSelector: sel, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+            var v: UInt32 = 0
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            AudioObjectGetPropertyData(obj, &a, 0, nil, &size, &v)
+            return v
+        }
+        let out = kAudioObjectPropertyScopeOutput
+        let n = frames(dev, kAudioDevicePropertyLatency, out) + frames(dev, kAudioDevicePropertySafetyOffset, out)
+        let rate = nominalRate(dev)
+        return rate > 0 ? min(1, Double(n) / rate) : 0
+    }
+
     private static func setOutput(_ dev: AudioDeviceID) {
         var d = dev
         AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &outAddr, 0, nil,
@@ -432,6 +450,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
     var updater: Updater!
     var updateItem: NSMenuItem!
     var relaunchAfterUpdate = false
+    var sentDelay = 0.0
     let logPath: String = {
         let dir = NSString(string: "~/Library/Logs").expandingTildeInPath
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
@@ -480,6 +499,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
                 .sorted()
             urls += names.map { URL(fileURLWithPath: dir).appendingPathComponent($0).absoluteString }
         }
+        sentDelay = OutputSetup.outputDelay()
+        log("output: atraso \(Int(sentDelay * 1000)) ms")
+        config.userContentController.addUserScript(WKUserScript(
+            source: "window.VISIA_AUDIO_DELAY = \(sentDelay);",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let imgDir = "\(bundleImgDir) + \(userImgDir)"
         let json = (try? JSONSerialization.data(withJSONObject: urls)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         config.userContentController.addUserScript(WKUserScript(
@@ -526,6 +550,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKScript
 
         AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
             self?.log("mic granted=\(granted)")
+        }
+
+        // trocou de caixa (ou o Bluetooth renegociou): o atraso muda junto
+        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let d = OutputSetup.outputDelay()
+            if abs(d - self.sentDelay) > 0.005 { self.log("output: atraso \(Int(d * 1000)) ms") }
+            self.sentDelay = d
+            self.webView.evaluateJavaScript("window.setAudioDelay && window.setAudioDelay(\(d))")
         }
 
         setupStatusItem()

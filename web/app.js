@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createBeat, KICK_WORKLET, HOP } from "./beat.js";
 import { AfterimagePass } from "three/addons/postprocessing/AfterimagePass.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { GlitchPass } from "three/addons/postprocessing/GlitchPass.js";
@@ -428,22 +429,36 @@ async function initAudio() {
     const stream = await systemAudioStream();
     return startAnalysers(stream, "som do sistema");
   }
-  const devices = await navigator.mediaDevices
-    .enumerateDevices()
-    .catch(() => []);
-  const bh = devices.find(
-    (d) => d.kind === "audioinput" && /blackhole/i.test(d.label)
-  );
-  hasBlackhole = Boolean(bh) || devices.length === 0;
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      deviceId: bh ? { exact: bh.deviceId } : undefined,
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-    },
-  });
-  return startAnalysers(stream, bh ? bh.label : "default");
+  const findBh = async () => {
+    const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    return devices.find((d) => d.kind === "audioinput" && /blackhole/i.test(d.label));
+  };
+  const open = (dev) =>
+    navigator.mediaDevices.getUserMedia({
+      audio: {
+        deviceId: dev ? { exact: dev.deviceId } : undefined,
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+    });
+  const labelOf = (st) => (st.getAudioTracks()[0] || {}).label || "";
+  let bh = await findBh();
+  let stream = await open(bh);
+  // o WebKit só mostra o nome dos dispositivos depois da permissão: na primeira volta o
+  // BlackHole vem sem nome e o app abria a entrada padrão achando que era microfone.
+  // Com a permissão dada, procura de novo e troca pra ele
+  if (!bh && !/blackhole/i.test(labelOf(stream))) {
+    bh = await findBh();
+    if (bh) {
+      nlog(`audio: entrada padrão era "${labelOf(stream)}", trocando pro BlackHole`);
+      stream.getTracks().forEach((tr) => tr.stop());
+      stream = await open(bh);
+    }
+  }
+  const label = labelOf(stream) || (bh ? bh.label : "default");
+  hasBlackhole = /blackhole/i.test(label);
+  return startAnalysers(stream, label);
 }
 let curAc = null;
 let curSrc = null;
@@ -465,6 +480,14 @@ function primeAudio() {
 // gestos que o iOS e os navegadores aceitam pra liberar áudio
 for (const ev of ["touchend", "pointerup", "click", "keydown"]) addEventListener(ev, primeAudio, { passive: true });
 let audioSource = "";
+// caixa Bluetooth toca ~0,2 s depois de o som chegar aqui; o app do Mac informa quanto, e
+// a escuta é atrasada igual pra o visual bater junto com o que se ouve
+let delayNode = null;
+let outDelay = Number(window.VISIA_AUDIO_DELAY) || 0;
+window.setAudioDelay = (s) => {
+  outDelay = Math.min(1, Math.max(0, Number(s) || 0));
+  if (delayNode) delayNode.delayTime.value = outDelay;
+};
 async function startAnalysers(stream, label) {
   // um contexto de áudio só, criado dentro do gesto (primeAudio): o iOS só deixa o som
   // andar se o contexto nasce ou é retomado no fim de um toque
@@ -478,8 +501,16 @@ async function startAnalysers(stream, label) {
   const wake = () => { if (ac.state === "suspended") ac.resume().catch(() => {}); };
   addEventListener("keydown", wake);
   addEventListener("pointerdown", wake);
-  const srcRaw = ac.createMediaStreamSource(stream);
-  curSrc = srcRaw;
+  const srcIn = ac.createMediaStreamSource(stream);
+  curSrc = srcIn;
+  let srcRaw = srcIn;
+  delayNode = null;
+  if (/blackhole/i.test(label)) {
+    srcRaw = delayNode = ac.createDelay(1);
+    delayNode.delayTime.value = outDelay;
+    srcIn.connect(delayNode);
+  }
+  startKick(ac, srcRaw);
   curStream = stream;
   // iPhone: quando outro app começa a tocar, o iOS corta o microfone do Safari.
   // Marca pra religar no próximo toque e avisa na tela.
@@ -853,88 +884,36 @@ const ambQuad = new THREE.Mesh(
 ambGroup.add(ambQuad);
 scene.add(ambGroup);
 
-// ---------- detector de batida ----------
-const FLUX_N = 384;
-const beatSt = {
-  lo: 0, hi: 0.3, pb: 0.15, pm: 0.12, ph: 0.1, fAvg: 0, fDev: 0, last: 0,
-  buf: new Float32Array(FLUX_N), n: 0, dt: 1 / 60, prevNow: 0,
-  locked: false, lag: 0, next: 0, lastFire: 0, period: 0, conf: 0, detected: 0,
-};
-// Acha o pulso: o intervalo em que o padrão do kick mais se repete (autocorrelação
-// do fluxo) e a fase em que os kicks caem. Roda ~3x por segundo.
-function beatLock() {
-  const B = beatSt;
-  const N = FLUX_N;
-  const a = new Float32Array(N);
-  let mean = 0;
-  let peak = 0;
-  for (let i = 0; i < N; i++) {
-    a[i] = B.buf[(B.n + i) % N]; // do mais antigo pro mais novo
-    mean += a[i];
-    if (a[i] > peak) peak = a[i];
-  }
-  mean /= N;
-  let e0 = 0;
-  for (let i = 0; i < N; i++) {
-    a[i] -= mean;
-    e0 += a[i] * a[i];
-  }
-  e0 /= N;
-  const lagMin = Math.round(0.3 / B.dt);
-  const lagMax = Math.min(N >> 1, Math.round(0.75 / B.dt));
-  const acf = new Float32Array(lagMax + 2);
-  let best = 0;
-  let bestScore = -1;
-  for (let lag = lagMin; lag <= lagMax + 1; lag++) {
-    let sum = 0;
-    for (let i = lag; i < N; i++) sum += a[i] * a[i - lag];
-    acf[lag] = sum / (N - lag);
-    // leve preferência por 100–170 bpm (centro em 132)
-    const bpm = 60 / (lag * B.dt);
-    const w = Math.exp(-0.5 * (Math.log2(bpm / 132) / 0.5) ** 2);
-    if (lag <= lagMax && acf[lag] * w > bestScore) {
-      bestScore = acf[lag] * w;
-      best = lag;
+// ---------- detector de batida (beat.js) ----------
+const beatSt = Object.assign(createBeat(), { lo: 0, hi: 0.3, pb: 0.15, pm: 0.12, ph: 0.1 });
+let kickNode = null;
+let kickLast = -9; // quando chegou a última medida do worklet
+async function startKick(ac, srcNode) {
+  if (kickNode) { try { kickNode.disconnect(); } catch {} kickNode = null; }
+  if (!ac.audioWorklet) return;
+  try {
+    if (!ac.kickReady) {
+      const url = URL.createObjectURL(new Blob([KICK_WORKLET], { type: "text/javascript" }));
+      ac.kickReady = ac.audioWorklet.addModule(url);
     }
+    await ac.kickReady;
+    const node = new AudioWorkletNode(ac, "kick-env");
+    node.port.onmessage = (e) => {
+      if (node !== kickNode) return;
+      kickLast = performance.now() / 1000;
+      beatSt.env(e.data);
+    };
+    beatSt.dt = HOP / ac.sampleRate;
+    kickNode = node;
+    srcNode.connect(node);
+    // mudo: só pra o navegador manter o nó rodando
+    const mute = ac.createGain();
+    mute.gain.value = 0;
+    node.connect(mute).connect(ac.destination);
+    nlog("batida: medindo pelo áudio");
+  } catch (e) {
+    nlog(`batida: sem worklet (${e.name}), medindo pelos quadros`);
   }
-  const conf = e0 > 0 ? acf[best] / e0 : 0;
-  B.conf = conf;
-  // precisa de kick de verdade (pico de fluxo) e de padrão repetido
-  if (!(conf > 0.22 && peak > 0.045)) {
-    B.locked = false;
-    return;
-  }
-  // intervalo fracionário (parábola nos vizinhos)
-  let lagF = best;
-  if (best > lagMin && best < lagMax) {
-    const y0 = acf[best - 1], y1 = acf[best], y2 = acf[best + 1];
-    const den = y0 - 2 * y1 + y2;
-    if (den < 0) lagF = best + Math.max(-0.5, Math.min(0.5, (0.5 * (y0 - y2)) / den));
-  }
-  // fase: há quantos quadros caiu o último kick
-  let bestPh = 0;
-  let bestSum = -1e9;
-  for (let ph = 0; ph < best; ph++) {
-    let sum = 0;
-    for (let k = 0; ; k++) {
-      const idx = Math.round(N - 1 - ph - k * lagF);
-      if (idx < 0) break;
-      sum += a[idx];
-    }
-    if (sum > bestSum) {
-      bestSum = sum;
-      bestPh = ph;
-    }
-  }
-  let next = B.n + (lagF - bestPh);
-  // não repete nem pula batida ao reajustar a fase
-  while (next - B.lastFire < lagF * 0.6) next += lagF;
-  while (next - B.n > lagF * 1.2) next -= lagF;
-  if (next <= B.n) next += lagF;
-  B.next = next;
-  B.lag = lagF;
-  B.period = lagF * B.dt;
-  B.locked = true;
 }
 let beatCool = 0;
 let prevBassFast = 0;
@@ -5940,8 +5919,9 @@ function updateMusic(bass, mid, beat, high = 0) {
   if (beat) {
     mus.beats++;
     mus.pulse = 1;
+    const nowB = performance.now() / 1000;
     if (mus.lastBeatT > 0) {
-      const dt = t - mus.lastBeatT;
+      const dt = nowB - mus.lastBeatT;
       if (dt > 0.25 && dt < 1.2) {
         mus.intervals.push(dt);
         if (mus.intervals.length > 24) mus.intervals.shift();
@@ -5949,7 +5929,8 @@ function updateMusic(bass, mid, beat, high = 0) {
         mus.bpm = Math.round(60 / s[s.length >> 1]);
       }
     }
-    mus.lastBeatT = t;
+    if (beatSt.locked) mus.bpm = Math.round(60 / beatSt.period);
+    mus.lastBeatT = nowB;
     // automático: troca de visual e de paleta no intervalo configurado
     if (festa && autoCfg.modeEvery && mus.beats - lastSwitchBeat >= autoCfg.modeEvery) {
       autoSwitch((m) => (mus.state === "break" ? m.calm : true));
@@ -6213,29 +6194,9 @@ function animate() {
     mid = Math.min(1, (mid / B.pm) * 0.9);
     high = Math.min(1, (high / B.ph) * 0.9);
   }
-  B.fAvg += (flux - B.fAvg) * 0.05;
-  B.fDev += (Math.abs(flux - B.fAvg) - B.fDev) * 0.05;
   const now = performance.now() / 1000;
-  B.dt += (Math.min(0.05, Math.max(0.005, now - B.prevNow)) - B.dt) * 0.05;
-  B.prevNow = now;
-  // histórico do fluxo (~6 s) pra achar o pulso
-  B.buf[B.n % FLUX_N] = flux;
-  B.n++;
-  if (B.n % 20 === 0 && B.n >= FLUX_N) beatLock();
-  beat = false;
-  if (B.locked) {
-    // travado: a batida sai no pulso medido, firme mesmo se um kick vier fraco
-    if (B.n >= B.next) {
-      beat = true;
-      B.lastFire = B.n;
-      B.next += B.lag;
-    }
-  } else if (now - B.last > 0.23 && kb > 0.1 && flux > B.fAvg + B.fDev * 1.6 + 0.012) {
-    // sem pulso claro (break, ambient, ritmo quebrado): cada ataque forte no grave vale
-    beat = true;
-    B.last = now;
-  }
-  if (beat) B.detected++;
+  if (now - kickLast > 0.5) B.frame(flux, kb, now);
+  beat = B.take();
   framesSinceBeat = beat ? 0 : framesSinceBeat + 1;
 
   glitch.enabled = glitchWanted && bass > 0.8 && Math.random() < 0.1;
@@ -7055,7 +7016,7 @@ function animate() {
       const bs = beatSt;
       nlog(
         `mode=${m.name} level=${level.toFixed(4)} sec=${mus.state} bpm=${mus.bpm} festa=${festa}` +
-          ` | pulso=${bs.locked ? Math.round(60 / bs.period) : 0} conf=${bs.conf.toFixed(2)} batidas=${bs.detected} grave=${bass.toFixed(2)}`
+          ` | pulso=${bs.locked ? Math.round(60 / bs.period) : 0} conf=${bs.conf.toFixed(2)} batidas=${bs.detected} grave=${bass.toFixed(2)} atraso=${Math.round(outDelay * 1000)}ms`
       );
       bs.detected = 0;
     }
